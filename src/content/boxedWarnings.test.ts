@@ -1,4 +1,4 @@
-import { boxedWarnings } from './boxedWarnings';
+import { boxedWarnings, noBoxedWarning } from './boxedWarnings';
 import { drugCards } from './drugCards';
 
 test('there are 13 warning cards, one per drug, each with its own id', () => {
@@ -17,21 +17,6 @@ test.each(boxedWarnings.map((w) => [w.id, w] as const))('%s names a drug in the 
   expect(card.heading.trim().length).toBeGreaterThan(5);
   expect(card.detail.trim().length).toBeGreaterThan(40);
 });
-
-// Drugs whose label was read and found to carry no boxed warning in its Highlights.
-const noBoxedWarning = [
-  'drug-amlodipine',
-  'drug-metoprolol-succinate',
-  'drug-atorvastatin',
-  'drug-rosuvastatin',
-  'drug-sitagliptin',
-  'drug-insulin-glargine',
-  'drug-omeprazole',
-  'drug-pantoprazole',
-  'drug-azithromycin',
-  'drug-albuterol',
-  'drug-tamsulosin',
-];
 
 test('every drug card either has a warning card or is listed as checked and found to have none', () => {
   const withWarning = boxedWarnings.map((w) => w.id.replace(/^boxed-/, 'drug-'));

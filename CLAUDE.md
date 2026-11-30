@@ -60,6 +60,11 @@ this SDK; read it before touching an Expo or React Native API.
     when it ends, and a quit exam counts nothing. Its score estimate is always labelled an
     estimate, never a PTCB score. `mockExam.test.ts` and `MockExamRunner.test.tsx` assert each;
     the rest is in `docs/mock-exam.md`.
+11. **Games use only checked facts.** Match pairs and speed round statements are built from the
+    drug cards, the boxed warning cards and `src/content/sigCodes.ts`, never written for a game. A
+    false statement swaps in a near neighbour, so it is plausible yet clearly false. Answers score and
+    count like practice. `sigCodes.test.ts`, `matchGame.test.ts` and `speedRound.test.ts` assert
+    each; the rest is in `docs/games.md`.
 
 ## Layout
 
@@ -68,7 +73,7 @@ this SDK; read it before touching an Expo or React Native API.
 | `src/app` | Expo Router screens, one file per route. `_layout.tsx` is the root stack and `(tabs)/_layout.tsx` the tab bar; a test runs outside the tabs. Jest does not look for tests here (`testPathIgnorePatterns`), so a route's name is never taken for one. |
 | `src/components` | Shared UI in the Capsule Pop style. |
 | `docs` | Notes that need more than a rule: one file per subject. |
-| `src/content` | Exam facts: domains, weights, mock exam shape, and the starter questions, drug cards and boxed warning cards that ship in the app. |
+| `src/content` | Exam facts: domains, weights, mock exam shape, and the starter questions, drug cards, boxed warning cards and sig codes that ship in the app. |
 | `src/lib` | Pure logic and hooks. Logic that can be a pure function is one, with a test beside it. |
 | `src/theme` | Design tokens. |
 

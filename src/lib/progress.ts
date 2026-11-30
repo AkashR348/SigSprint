@@ -1,3 +1,4 @@
+import { parseGames, type GameBests } from './gameSave';
 import { parseExamRecords, parseSavedExam, type ExamRecord, type SavedExam } from './mockSave';
 
 // What the phone remembers. `days` maps a local date (YYYY-MM-DD) to the answers and cards counted that day.
@@ -16,6 +17,8 @@ export type Progress = {
   // The mock exam in progress, and the last finished ones, newest first.
   exam?: SavedExam;
   exams?: ExamRecord[];
+  // Best scores in the games.
+  games?: GameBests;
 };
 
 export const DEFAULT_DAILY_GOAL = 20;
@@ -73,6 +76,11 @@ export function parseProgress(value: unknown): Progress | null {
     const exams = parseExamRecords(v.exams);
     if (exams === null) return null;
     progress.exams = exams;
+  }
+  if (v.games !== undefined) {
+    const games = parseGames(v.games);
+    if (games === null) return null;
+    progress.games = games;
   }
   return progress;
 }
