@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, AppState, BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { GamePause } from '@/components/GamePause';
 import { GameResults } from '@/components/GameResults';
 import { recordMatchTime, type MatchSize } from '@/lib/gameSave';
-import { gameUnsaved, pointsShort, pointsSum, pointsWords, timeSpoken } from '@/lib/gameText';
+import { bestUnsaved, gameUnsaved, pointsNote, pointsShort, pointsWords, timeSpoken } from '@/lib/gameText';
 import { isCleared, missedPair, startBoard, tapPoints, tapTile, type Pair } from '@/lib/matchGame';
 import { clock } from '@/lib/practiceRun';
 import { getProgressState, subscribeProgress, updateProgress } from '@/lib/progressStore';
@@ -21,12 +21,15 @@ type BestSave = 'saving' | 'failed' | { newBest: boolean };
 /** One board, from the first tap to the result. */
 export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
   const [board, setBoard] = useState(() => startBoard(pairs));
+  // The board as of the last tap, read only in the tap handler.
+  const latest = useRef(board);
   const [paused, setPaused] = useState(false);
   const [best, setBest] = useState<BestSave>('saving');
   const [seconds, setSeconds] = useState<number | null>(null);
   const cleared = isCleared(board);
   const clockTime = useStopwatch(!paused && !cleared);
   const saves = useGameSaves();
+  const { fontScale } = useWindowDimensions();
   const state = useSyncExternalStore(subscribeProgress, getProgressState, getProgressState);
   const size = String(pairs.length) as MatchSize;
   const bestTime = state.status === 'ready' ? state.progress.games?.match?.[size] : undefined;
@@ -54,7 +57,9 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
   }, [missLine]);
 
   const tap = (id: string) => {
-    const { board: after, tap: what } = tapTile(board, id);
+    // Two taps before a redraw would both start from the drawn board and count one answer twice.
+    const { board: after, tap: what } = tapTile(latest.current, id);
+    latest.current = after;
     setBoard(after);
     const points = tapPoints(what);
     if (points !== 0) saves.record(points);
@@ -73,9 +78,9 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
 
   if (cleared && seconds !== null) {
     const right = pairs.length;
-    const sum = pointsSum(right, board.misses);
-    const notes = [`${sum}. Points count only once they are saved.`];
-    if (saves.unsaved > 0 || best === 'failed') notes.push(gameUnsaved);
+    const notes = [pointsNote(right, board.misses, saves.net, saves.saving)];
+    if (saves.unsaved > 0) notes.push(gameUnsaved);
+    if (best === 'failed') notes.push(bestUnsaved);
     return (
       <GameResults
         title="Board cleared!"
@@ -83,11 +88,11 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
         stats={[
           { label: 'Time', value: clock(seconds), spoken: timeSpoken(seconds) },
           { label: 'Misses', value: String(board.misses) },
-          { label: 'Points', value: pointsShort(saves.net), spoken: pointsWords(saves.net), good: true },
+          { label: 'Points', value: pointsShort(saves.net), spoken: pointsWords(saves.net), good: saves.net > 0 },
         ]}
         notes={notes}
         listTitle="The pairs"
-        rows={pairs.map((p) => ({ key: p.id, text: p.fact, source: p.source }))}
+        rows={pairs.map((p) => ({ key: p.id, text: p.fact, detail: p.note, source: p.source }))}
         onAgain={onAgain}
         onDone={onLeave}
       />
@@ -95,6 +100,8 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
   }
 
   const elapsed = Math.floor(clockTime.ms / 1000);
+  // Two columns when large text or a long name would not fit a third of the screen.
+  const wide = fontScale > 1.3 || board.tiles.some((t) => t.label.length > 22 || t.label.split(/[\s-]/).some((word) => word.length > 11));
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -142,7 +149,9 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
                     aria-selected={on}
                     disabled={done}
                     onPress={() => tap(t.id)}
-                    style={[styles.tile, on && styles.tileOn, wrong && styles.tileWrong, done && styles.tileDone]}>
+                    style={[styles.tile, wide && styles.tileWide, on && styles.tileOn, wrong && styles.tileWrong, done && styles.tileDone]}>
+                    {/* A found tile carries a tick, so it is not told apart by colour alone. */}
+                    {done && <Ionicons name="checkmark-circle" size={18} color={colors.greenOnTint} />}
                     <Text style={[styles.tileText, wrong && styles.tileTextWrong, done && styles.tileTextDone]}>{t.label}</Text>
                   </Pressable>
                 );
@@ -220,6 +229,7 @@ const styles = StyleSheet.create({
     padding: space.sm,
   },
   // The chosen tile's dark outline, not its fill alone, marks it.
+  tileWide: { width: '48.5%' },
   tileOn: { borderColor: colors.ink, backgroundColor: colors.yellow },
   tileWrong: { borderColor: colors.red, backgroundColor: colors.redTint },
   tileDone: { borderColor: colors.border, backgroundColor: colors.greenTint },

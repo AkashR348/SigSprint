@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,6 +33,8 @@ export default function MatchRunScreen() {
   const label = MATCH_DECKS.find((d) => d.value === deck)?.label ?? '';
   return (
     <SafeAreaView style={styles.screen}>
+      {/* No swipe back: leaving a game goes through Pause, and a swipe is an answer here. */}
+      <Stack.Screen options={{ gestureEnabled: false }} />
       <MatchRunner
         key={round}
         pairs={pairs}

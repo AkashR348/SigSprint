@@ -1,4 +1,4 @@
-import { gameLeaveNotice, matchBestLine, matchDeckIntro, matchTile, pointsShort, pointsSum, pointsWords, speedTile, timeSpoken } from './gameText';
+import { pointsNote, gameLeaveNotice, matchBestLine, matchDeckIntro, matchTile, pointsShort, pointsSum, pointsWords, speedTile, timeSpoken } from './gameText';
 
 test('the points rule and sums use the practice points', () => {
   expect(pointsSum(6, 1)).toBe('6 × 10, minus 1 × 5');
@@ -29,4 +29,10 @@ test('decks, times and leaving are said in words', () => {
   expect(gameLeaveNotice(0, false)).toMatch(/still count toward today/);
   expect(gameLeaveNotice(2, false)).toBe("2 answers couldn't be saved, so they aren't counted.");
   expect(gameLeaveNotice(0, true)).toBe('Your last answer is still being saved.');
+});
+
+test('the points line gives the sum, and says so when a total at 0 took less than the sum', () => {
+  expect(pointsNote(4, 1, 35, false)).toBe('4 × 10, minus 1 × 5.');
+  expect(pointsNote(4, 1, 35, true)).toBe('4 × 10, minus 1 × 5. Points show once they are saved.');
+  expect(pointsNote(4, 5, 30, false)).toBe('4 × 10, minus 5 × 5, but your total never drops below 0, so it moved by +30.');
 });

@@ -42,6 +42,7 @@ export function recordMatchTime(progress: Progress, size: MatchSize, seconds: nu
 export function recordSpeedBest(progress: Progress, right: number): Progress | null {
   if (!isCount(right)) return null;
   const best = progress.games?.speed;
-  if (best !== undefined && best >= right) return progress;
+  // A round with nothing right sets no best.
+  if (right === 0 || (best !== undefined && best >= right)) return progress;
   return { ...progress, games: { ...progress.games, speed: right } };
 }

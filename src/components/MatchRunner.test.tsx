@@ -80,7 +80,7 @@ test('clearing the board shows the time, misses, points and every pair with its 
   expect(await screen.findByText('New best time')).toBeTruthy();
   expect(await stored()).toMatchObject({ xp: 45, games: { match: { '4': 23 } } });
   expect(screen.getByLabelText('Points, Plus 35 points')).toBeTruthy();
-  expect(screen.getByText('4 × 10, minus 1 × 5. Points count only once they are saved.')).toBeTruthy();
+  expect(screen.getByText('4 × 10, minus 1 × 5.')).toBeTruthy();
   await tap('Play again');
   expect(onAgain).toHaveBeenCalled();
 });
@@ -129,9 +129,43 @@ test('pausing hides the board and stops the clock; leaving the app pauses too', 
 
 test('an answer that could not be saved says so and adds no points', async () => {
   await start();
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValue(new Error('full'));
+  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('full'));
   await tap('Lipitor');
   await tap('atorvastatin');
   expect(await screen.findByText(/couldn't be saved on this phone/)).toBeTruthy();
   expect(screen.getByText('+0 points')).toBeTruthy();
+});
+
+test('two taps on a pair before a redraw count it once', async () => {
+  await start();
+  await tap('Lipitor');
+  // The handler as drawn, called twice before React draws again.
+  const onPress = screen.getByRole('button', { name: 'atorvastatin' }).props.onClick as () => void;
+  await act(async () => {
+    onPress();
+    onPress();
+  });
+  await waitFor(async () => expect(await stored()).toMatchObject({ xp: 10, days: { [dayKey(new Date())]: 1 } }));
+});
+
+test('a best time that could not be saved says only that, not that the answers were lost', async () => {
+  await start();
+  for (const [a, b] of [
+    ['Lipitor', 'atorvastatin'],
+    ['Zoloft', 'sertraline'],
+    ['Norvasc', 'amlodipine'],
+  ]) {
+    await tap(a);
+    await tap(b);
+  }
+  await waitFor(async () => expect(await stored()).toMatchObject({ xp: 30 }));
+  await tap('Lasix');
+  // The last answer saves; the best time written after it does not.
+  const set = jest.mocked(AsyncStorage.setItem);
+  const real = set.getMockImplementation();
+  if (real) set.mockImplementationOnce(real);
+  set.mockRejectedValueOnce(new Error('full'));
+  await tap('furosemide');
+  expect(await screen.findByText("Your answers count, but this game's best score couldn't be saved on this phone.")).toBeTruthy();
+  expect(screen.queryByText(/aren't in your streak/)).toBeNull();
 });

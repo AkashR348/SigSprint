@@ -33,4 +33,6 @@ test('a speed score is kept only when it beats the best, and keeps the match tim
   expect(recordSpeedBest(first!, 12)).toBe(first);
   expect(recordSpeedBest(first!, 13)?.games?.speed).toBe(13);
   expect(recordSpeedBest(first!, 2.5)).toBeNull();
+  // Nothing right is not a best.
+  expect(recordSpeedBest(p, 0)).toBe(p);
 });

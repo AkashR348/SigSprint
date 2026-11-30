@@ -62,9 +62,11 @@ this SDK; read it before touching an Expo or React Native API.
     the rest is in `docs/mock-exam.md`.
 11. **Games use only checked facts.** Match pairs and speed round statements are built from the
     drug cards, the boxed warning cards and `src/content/sigCodes.ts`, never written for a game. A
-    false statement swaps in a near neighbour, so it is plausible yet clearly false. Answers score and
-    count like practice. `sigCodes.test.ts`, `matchGame.test.ts` and `speedRound.test.ts` assert
-    each; the rest is in `docs/games.md`.
+    false statement swaps only within a reviewed group of look-alikes, so it is plausible yet
+    clearly false, and no board holds two answers that could both fit. `sigCodes.test.ts`,
+    `matchGame.test.ts` and `speedRound.test.ts` assert each. Answers score and count like
+    practice; `MatchRunner.test.tsx` and `SpeedRunner.test.tsx` assert that. The rest is in
+    `docs/games.md`.
 
 ## Layout
 

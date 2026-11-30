@@ -2,10 +2,11 @@ import { boxedWarnings, noBoxedWarning } from '@/content/boxedWarnings';
 import { drugCards } from '@/content/drugCards';
 import { sigCodes } from '@/content/sigCodes';
 
-import { answered, answerSpeed, current, drawRound, neighbours, speedPoints, startSpeed, type Statement } from './speedRound';
+import { answered, answerSpeed, current, drawRound, drugGroups, neighbours, speedPoints, startSpeed, type Statement } from './speedRound';
 
 function seeded(seed: number): () => number {
-  let s = seed;
+  // Spread the seeds out, so low seeds don't all start with the same few draws.
+  let s = (seed * 2654435761) % 2147483647;
   return () => {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
@@ -15,20 +16,52 @@ function seeded(seed: number): () => number {
 const rounds = Array.from({ length: 40 }, (_, i) => drawRound(seeded(i + 1)));
 const all: Statement[] = rounds.flat();
 
-test('a round states each fact once: names and class for every drug, boxed warnings for those checked, sig codes with a neighbour', () => {
-  // 24 names, 24 classes, 23 boxed (furosemide left out), 15 sig codes (U left out).
+test('a round states each fact once, and only facts that have a near neighbour to be confused with', () => {
+  // 21 names and 17 classes (drugs with a neighbour), 23 boxed (furosemide left out), 15 sig codes (U left out).
   for (const round of rounds) {
-    expect(round).toHaveLength(24 + 24 + 23 + 15);
+    expect(round).toHaveLength(21 + 17 + 23 + 15);
     expect(new Set(round.map((s) => s.id.replace(/:(true|false)$/, ''))).size).toBe(round.length);
   }
 });
 
-test('every drug is in a group with at least one neighbour of another class, so a false statement is a near miss', () => {
-  for (const card of drugCards) {
-    const near = neighbours(card);
-    expect(near.length).toBeGreaterThan(0);
-    expect(near.some((c) => c.drugClass !== card.drugClass)).toBe(true);
+test('the groups name only drugs in the deck, and each holds drugs treated for the same thing or named alike', () => {
+  const generics = drugCards.map((c) => c.generic);
+  expect(drugGroups.flat().filter((g) => !generics.includes(g))).toEqual([]);
+  expect(drugGroups.every((g) => g.length >= 2)).toBe(true);
+  // Reviewed pairings: a change here is a content change and needs the same care as a question.
+  expect(drugGroups).toEqual([
+    ['lisinopril', 'losartan', 'amlodipine', 'metoprolol succinate', 'furosemide'],
+    ['metoprolol succinate', 'tamsulosin'],
+    ['atorvastatin', 'rosuvastatin'],
+    ['clopidogrel', 'apixaban'],
+    ['metformin', 'sitagliptin', 'insulin glargine'],
+    ['omeprazole', 'pantoprazole'],
+    ['sertraline', 'escitalopram', 'alprazolam', 'zolpidem'],
+    ['montelukast', 'albuterol'],
+  ]);
+});
+
+test('a drug with no near neighbour is never stated, true or false, so nothing is only ever true', () => {
+  for (const generic of ['levothyroxine', 'azithromycin', 'celecoxib']) {
+    const card = drugCards.find((c) => c.generic === generic)!;
+    expect(neighbours(card)).toEqual([]);
+    expect(all.some((s) => s.id.startsWith(`names:${card.id}:`) || s.id.startsWith(`classes:${card.id}:`))).toBe(false);
   }
+  // Two statins share a class, so neither has a false class to offer.
+  expect(all.some((s) => s.id.startsWith('classes:drug-atorvastatin:'))).toBe(false);
+  for (const kind of ['names', 'classes'] as const) {
+    const ids = new Set(all.filter((s) => s.kind === kind).map((s) => s.id.replace(/:(true|false)$/, '')));
+    for (const id of ids) {
+      expect(all.some((s) => s.id === `${id}:true`)).toBe(true);
+      expect(all.some((s) => s.id === `${id}:false`)).toBe(true);
+    }
+  }
+});
+
+test('a statement about an ISMP code carries ISMP\'s own advice for the results', () => {
+  expect(all.find((s) => s.id.startsWith('sig:sig-qd:'))?.note).toBe('ISMP: "Use daily".');
+  expect(all.find((s) => s.id.startsWith('sig:sig-qhs:'))?.note).toBe('ISMP: "Use QHS or qhs for bedtime".');
+  expect(all.find((s) => s.id.startsWith('sig:sig-prn:'))?.note).toBeUndefined();
 });
 
 test('a true statement is the fact itself; a false one differs from it', () => {

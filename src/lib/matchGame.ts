@@ -1,6 +1,6 @@
 import { drugCards } from '@/content/drugCards';
 import type { Source } from '@/content/questions';
-import { sigCodes } from '@/content/sigCodes';
+import { ismpAdvice, sigCodes } from '@/content/sigCodes';
 
 import { shuffled, XP_PER_CORRECT, XP_PER_WRONG } from './practice';
 
@@ -10,7 +10,8 @@ export const PAIR_COUNTS: readonly PairCount[] = [4, 6, 8];
 
 // `key` is what makes two pairs look alike: a board holds one pair per key, so every tile has one match.
 // `fact` says the pair as a sentence, for a miss and for the result list.
-export type Pair = { id: string; a: string; b: string; key: string; fact: string; source: Source };
+// `note` is a line shown with the fact in the results, such as ISMP's advice on a code.
+export type Pair = { id: string; a: string; b: string; key: string; fact: string; note?: string; source: Source };
 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -19,7 +20,15 @@ export const classFact = (generic: string, drugClass: string) => `${capital(gene
 /** Every pair a deck can deal, before any is drawn. */
 export function deckPairs(deck: MatchDeck): Pair[] {
   if (deck === 'sig') {
-    return sigCodes.map((s) => ({ id: s.id, a: s.code, b: s.meaning, key: s.meaning, fact: `${s.code} means ${s.meaning}.`, source: s.source }));
+    return sigCodes.map((s) => ({
+      id: s.id,
+      a: s.code,
+      b: s.meaning,
+      key: s.alike ?? s.meaning,
+      fact: `${s.code} means ${s.meaning}.`,
+      note: ismpAdvice(s),
+      source: s.source,
+    }));
   }
   if (deck === 'classes') {
     return drugCards.map((c) => ({

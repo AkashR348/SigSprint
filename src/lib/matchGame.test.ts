@@ -42,6 +42,20 @@ test('a drug-and-class board never puts two statins on the board together', () =
   }
 });
 
+test('OD and QD never share a sig board, because ISMP also reads OD as once daily', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const codes = drawPairs('sig', 8, seeded(seed)).map((p) => p.a);
+    expect(codes.includes('OD') && codes.includes('QD')).toBe(false);
+  }
+});
+
+test("a pair for an ISMP code carries ISMP's advice, and a MedlinePlus code carries none", () => {
+  const sig = deckPairs('sig');
+  expect(sig.find((p) => p.a === 'U')?.note).toBe('ISMP: "Use unit(s)".');
+  expect(sig.find((p) => p.a === 'OS')?.note).toBe('ISMP: "Use right eye, left eye, or each eye".');
+  expect(sig.find((p) => p.a === 'BID')?.note).toBeUndefined();
+});
+
 function board(): Board {
   return startBoard(deckPairs('names').filter((p) => ['Lipitor', 'Zoloft'].includes(p.a)), seeded(3));
 }

@@ -1,7 +1,7 @@
 import { boxedWarnings, noBoxedWarning } from '@/content/boxedWarnings';
 import { drugCards, type DrugCard } from '@/content/drugCards';
 import type { Source } from '@/content/questions';
-import { sigCodes } from '@/content/sigCodes';
+import { ismpAdvice, sigCodes } from '@/content/sigCodes';
 
 import { capital, classFact } from './matchGame';
 import { shuffled, XP_PER_CORRECT, XP_PER_WRONG } from './practice';
@@ -19,20 +19,27 @@ export const kindName: Record<StatementKind, string> = {
 };
 
 // `fact` is the true sentence, shown after a wrong answer and in the results.
-export type Statement = { id: string; kind: StatementKind; text: string; truth: boolean; fact: string; source: Source };
+// `note` is a line shown with the fact in the results, such as ISMP's advice on a code.
+export type Statement = { id: string; kind: StatementKind; text: string; truth: boolean; fact: string; note?: string; source: Source };
 
-// Drugs a student is likely to mix up, so a false statement swaps in a near neighbour.
-const drugGroups: Record<string, readonly string[]> = {
-  heart: ['lisinopril', 'losartan', 'amlodipine', 'metoprolol succinate', 'furosemide', 'atorvastatin', 'rosuvastatin', 'clopidogrel', 'apixaban', 'tamsulosin'],
-  hormones: ['metformin', 'sitagliptin', 'insulin glargine', 'levothyroxine'],
-  mind: ['sertraline', 'escitalopram', 'alprazolam', 'zolpidem'],
-  other: ['omeprazole', 'pantoprazole', 'azithromycin', 'montelukast', 'albuterol', 'celecoxib'],
-};
+// Drugs a student is likely to mix up: treated for the same thing, or named alike. A false statement
+// swaps only within a group. A drug in none (or with no neighbour of another class, for a class
+// statement) is left out, true and false alike, so nothing is ever only true.
+export const drugGroups: readonly (readonly string[])[] = [
+  ['lisinopril', 'losartan', 'amlodipine', 'metoprolol succinate', 'furosemide'],
+  ['metoprolol succinate', 'tamsulosin'],
+  ['atorvastatin', 'rosuvastatin'],
+  ['clopidogrel', 'apixaban'],
+  ['metformin', 'sitagliptin', 'insulin glargine'],
+  ['omeprazole', 'pantoprazole'],
+  ['sertraline', 'escitalopram', 'alprazolam', 'zolpidem'],
+  ['montelukast', 'albuterol'],
+];
 
-/** The other drugs in a drug's group. Empty if it is in none, which a test rules out. */
+/** The other drugs in a drug's groups. Empty if it is in none. */
 export function neighbours(card: DrugCard): DrugCard[] {
-  const group = Object.values(drugGroups).find((g) => g.includes(card.generic)) ?? [];
-  return drugCards.filter((c) => c !== card && group.includes(c.generic));
+  const near = new Set(drugGroups.filter((g) => g.includes(card.generic)).flat());
+  return drugCards.filter((c) => c !== card && near.has(c.generic));
 }
 
 const pickOne = <T,>(items: readonly T[], random: () => number): T | undefined => items[Math.floor(random() * items.length)];
@@ -40,9 +47,10 @@ const pickOne = <T,>(items: readonly T[], random: () => number): T | undefined =
 function nameStatement(card: DrugCard, truth: boolean, random: () => number): Statement | null {
   const fact = `${card.brand} is ${card.generic}.`;
   const base = { id: `names:${card.id}:${truth}`, kind: 'names' as const, truth, fact, source: card.source };
+  const near = neighbours(card);
+  if (near.length === 0) return null;
   if (truth) return { ...base, text: fact };
   // Another drug of the same class is the closest miss, so it goes first.
-  const near = neighbours(card);
   const sameClass = near.filter((c) => c.drugClass === card.drugClass);
   const other = pickOne(sameClass.length > 0 ? sameClass : near, random);
   return other ? { ...base, text: `${card.brand} is ${other.generic}.` } : null;
@@ -51,8 +59,10 @@ function nameStatement(card: DrugCard, truth: boolean, random: () => number): St
 function classStatement(card: DrugCard, truth: boolean, random: () => number): Statement | null {
   const fact = classFact(card.generic, card.drugClass);
   const base = { id: `classes:${card.id}:${truth}`, kind: 'classes' as const, truth, fact, source: card.source };
+  const near = neighbours(card).filter((c) => c.drugClass !== card.drugClass);
+  if (near.length === 0) return null;
   if (truth) return { ...base, text: fact };
-  const other = pickOne(neighbours(card).filter((c) => c.drugClass !== card.drugClass), random);
+  const other = pickOne(near, random);
   return other ? { ...base, text: classFact(card.generic, other.drugClass) } : null;
 }
 
@@ -71,7 +81,7 @@ function sigStatement(index: number, truth: boolean, random: () => number): Stat
   const sig = sigCodes[index];
   if (sig.group === null) return null;
   const fact = `${sig.code} means ${sig.meaning}.`;
-  const base = { id: `sig:${sig.id}:${truth}`, kind: 'sig' as const, truth, fact, source: sig.source };
+  const base = { id: `sig:${sig.id}:${truth}`, kind: 'sig' as const, truth, fact, note: ismpAdvice(sig), source: sig.source };
   if (truth) return { ...base, text: fact };
   const other = pickOne(sigCodes.filter((s) => s !== sig && s.group === sig.group), random);
   return other ? { ...base, text: `${sig.code} means ${other.meaning}.` } : null;

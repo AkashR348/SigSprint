@@ -29,6 +29,8 @@ export function matchBestLine(status: 'loading' | 'unavailable' | 'ready', secon
 
 export const speedRule = `True or false, as many as you can in 60 seconds. Swipe right for true and left for false, or tap the buttons. After a wrong answer the right fact shows for 2 seconds while the clock waits.`;
 
+export const bestUnsaved = "Your answers count, but this game's best score couldn't be saved on this phone.";
+
 export const gameUnsaved = "Some answers couldn't be saved on this phone, so they aren't in your streak, points or daily goal.";
 
 /** What leaving now means, from what is known of the saves. */
@@ -68,6 +70,14 @@ export function matchTile(best: number | undefined | null): { detail: string; be
 
 /** The Speed round tile, with the best score once the save is read. */
 export function speedTile(best: number | undefined | null): { detail: string; best: string | null } {
-  const detail = '60 seconds of true or false. Swipe or tap, and keep your streak going.';
+  const detail = "60 seconds of true or false. Swipe or tap. Every answer counts toward today's goal.";
   return { detail, best: best === null || best === undefined ? null : `Best ${best} right` };
+}
+
+/** The line under a result's numbers: the sum, or why the points saved are not that sum. */
+export function pointsNote(right: number, wrong: number, net: number, pending: boolean): string {
+  const sum = pointsSum(right, wrong);
+  if (pending) return `${sum}. Points show once they are saved.`;
+  if (net === right * XP_PER_CORRECT - wrong * XP_PER_WRONG) return `${sum}.`;
+  return `${sum}, but your total never drops below 0, so it moved by ${pointsShort(net)}.`;
 }

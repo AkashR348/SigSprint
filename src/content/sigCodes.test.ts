@@ -23,3 +23,20 @@ test('a code with no close neighbour is never stated falsely, and every group ha
   expect([...groups.values()].every((n) => n >= 2)).toBe(true);
   expect(sigCodes.filter((s) => s.group === null).map((s) => s.code)).toEqual(['U']);
 });
+
+test("only ISMP codes carry advice, and each piece is in ISMP's own words", () => {
+  for (const s of sigCodes) expect(s.advice !== undefined).toBe(new URL(s.source.url).hostname === 'online.ecri.org');
+  expect(Object.fromEntries(sigCodes.filter((s) => s.advice).map((s) => [s.code, s.advice]))).toEqual({
+    QD: 'Use daily',
+    QOD: 'Use every other day',
+    QHS: 'Use QHS or qhs for bedtime',
+    OD: 'Use right eye, left eye, or each eye',
+    OS: 'Use right eye, left eye, or each eye',
+    OU: 'Use right eye, left eye, or each eye',
+    AD: 'Use right ear, left ear, or each ear',
+    AS: 'Use right ear, left ear, or each ear',
+    AU: 'Use right ear, left ear, or each ear',
+    SC: 'Use SUBQ (all UPPERCASE letters, without spaces or periods between letters), or subcutaneous(ly)',
+    U: 'Use unit(s)',
+  });
+});
