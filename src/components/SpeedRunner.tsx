@@ -144,7 +144,7 @@ export function SpeedRunner({ statements, onAgain, onLeave }: Props) {
     const list = answered(run);
     const wrong = list.length - right;
     const missed = list.filter((a) => !a.right);
-    const notes = [`Longest streak ${run.best}. ${pointsNote(right, wrong, saves.net, saves.saving)}`];
+    const notes = [`Longest streak ${run.best}. ${pointsNote(right, wrong, saves.net, saves.saving, saves.unsaved)}`];
     if (typeof best === 'object' && !best.newBest && best.before !== undefined) notes.push(`Your best is still ${best.before} right.`);
     if (saves.unsaved > 0) notes.push(gameUnsaved);
     if (best === 'failed') notes.push(bestUnsaved);

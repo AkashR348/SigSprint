@@ -75,9 +75,10 @@ export function speedTile(best: number | undefined | null): { detail: string; be
 }
 
 /** The line under a result's numbers: the sum, or why the points saved are not that sum. */
-export function pointsNote(right: number, wrong: number, net: number, pending: boolean): string {
+export function pointsNote(right: number, wrong: number, net: number, pending: boolean, unsaved: number): string {
   const sum = pointsSum(right, wrong);
   if (pending) return `${sum}. Points show once they are saved.`;
-  if (net === right * XP_PER_CORRECT - wrong * XP_PER_WRONG) return `${sum}.`;
+  // An unsaved answer explains the gap, and its own note says so.
+  if (unsaved > 0 || net === right * XP_PER_CORRECT - wrong * XP_PER_WRONG) return `${sum}.`;
   return `${sum}, but your total never drops below 0, so it moved by ${pointsShort(net)}.`;
 }

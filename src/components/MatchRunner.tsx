@@ -78,7 +78,7 @@ export function MatchRunner({ pairs, deckLabel, onAgain, onLeave }: Props) {
 
   if (cleared && seconds !== null) {
     const right = pairs.length;
-    const notes = [pointsNote(right, board.misses, saves.net, saves.saving)];
+    const notes = [pointsNote(right, board.misses, saves.net, saves.saving, saves.unsaved)];
     if (saves.unsaved > 0) notes.push(gameUnsaved);
     if (best === 'failed') notes.push(bestUnsaved);
     return (
