@@ -10,18 +10,27 @@ const notifications = {
   message: 'Reminders go through src/lib/reminder.ts (CLAUDE.md rule 12).',
 };
 
-const oneWayIn = { rules: { 'no-restricted-imports': ['error', { paths: [storage, notifications] }] } };
+const modelSdk = {
+  name: '@anthropic-ai/sdk',
+  message: 'Model calls go through supabase/functions/_shared/model.ts (CLAUDE.md rule 6).',
+};
+
+const oneWayIn = { rules: { 'no-restricted-imports': ['error', { paths: [storage, notifications, modelSdk] }] } };
 
 module.exports = defineConfig([
   expoConfig,
   { ignores: ['dist/*', '.expo/*'] },
   oneWayIn,
-  // The store and the reminder module are each the only way to what they wrap.
-  { files: ['src/lib/progressStore.ts'], rules: { 'no-restricted-imports': ['error', { paths: [notifications] }] } },
-  { files: ['src/lib/reminder.ts'], rules: { 'no-restricted-imports': ['error', { paths: [storage] }] } },
+  // The store, the reminder module and the model module are each the only way to what they wrap.
+  { files: ['src/lib/progressStore.ts'], rules: { 'no-restricted-imports': ['error', { paths: [notifications, modelSdk] }] } },
+  { files: ['src/lib/reminder.ts'], rules: { 'no-restricted-imports': ['error', { paths: [storage, modelSdk] }] } },
+  {
+    files: ['supabase/functions/_shared/model.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [storage, notifications] }] },
+  },
   // Tests seed and mock both, and the jest mock stands in for storage.
   {
-    files: ['src/**/*.test.ts', 'src/**/*.test.tsx', '__mocks__/**'],
+    files: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'supabase/**/*.test.ts', '__mocks__/**'],
     rules: { 'no-restricted-imports': 'off' },
   },
 ]);
