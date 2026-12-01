@@ -160,7 +160,8 @@ export const planSaveFailed = "Your plan couldn't be saved, and nothing was chan
 export const planEndFailed = "The plan couldn't be ended, and nothing was changed. You can try again.";
 export const endPlanWarning = 'Ending the plan removes the exam date, the daily topics and the reminder. Your streak, points and daily goal stay.';
 export const reminderBlocked = `Notifications are turned off for this app in your phone's settings, so the reminder can't be shown.`;
-export const reminderUnasked = "This phone hasn't been asked to allow notifications yet, so the reminder can't be shown.";
+// True whether the phone was never asked or the first ask was turned down but can be made again.
+export const reminderUnasked = "Notifications aren't allowed for this app yet, so the reminder can't be shown.";
 export const reminderUnsupported = 'Reminders work in the phone app, not in a browser.';
 export const reminderFailed = "The reminder couldn't be set just now. It will be tried again the next time you open the app.";
 

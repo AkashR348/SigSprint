@@ -54,7 +54,7 @@ async function sync(progress: Progress, now: Date): Promise<ReminderState> {
       waiting = new Map();
     }
     if (!on) return 'off';
-    // A phone that was never asked, as after a restore from a backup, can still be asked.
+    // Never asked, as after a restore, or turned down once on Android: either way it can be asked.
     if (!permitted) return permission?.canAskAgain === true ? 'unasked' : 'blocked';
     await channel();
     const next = new Map(wanted.map((r) => [r.id, `${r.at}|${r.title}|${r.body}`]));

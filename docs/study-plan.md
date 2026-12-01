@@ -65,8 +65,8 @@ The first sync of a launch clears every notification the app has waiting, since 
 any. After that only a day whose time or words changed is replaced. If the phone refuses, the state
 is `failed` and the next sync starts again from a cleared list. With notifications turned off in the
 phone's settings the state is `blocked`, and the plan screen says so with a way to the settings. A
-phone that has never been asked, as after a restore from a backup, is `unasked`, and the plan screen
-offers to ask. Permission is asked for alerts and sound only, never a badge. In
+phone that can still be asked is `unasked`: one never asked, as after a restore from a backup, or an
+Android phone after a first "Don't allow". The plan screen then offers to ask. Permission is asked for alerts and sound only, never a badge. In
 a browser there are no reminders: `reminder.web.ts` answers `unsupported` and the notifications
 package is never loaded.
 
