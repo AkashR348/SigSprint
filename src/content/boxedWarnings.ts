@@ -80,3 +80,18 @@ export const boxedWarnings: readonly BoxedWarning[] = [
     'NSAIDs increase the risk of serious cardiovascular thrombotic events, including heart attack and stroke, which can be fatal. Contraindicated in coronary artery bypass graft (CABG) surgery. NSAIDs also increase the risk of serious GI bleeding, ulceration and perforation, which can be fatal.',
   ),
 ];
+
+// Drugs whose label was read and found to carry no boxed warning in its Highlights.
+export const noBoxedWarning: readonly string[] = [
+  'drug-amlodipine',
+  'drug-metoprolol-succinate',
+  'drug-atorvastatin',
+  'drug-rosuvastatin',
+  'drug-sitagliptin',
+  'drug-insulin-glargine',
+  'drug-omeprazole',
+  'drug-pantoprazole',
+  'drug-azithromycin',
+  'drug-albuterol',
+  'drug-tamsulosin',
+];

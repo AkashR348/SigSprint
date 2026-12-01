@@ -1,5 +1,6 @@
 import { drugCards } from './drugCards';
 import type { Question, Source } from './questions';
+import { abbreviations, errorProne } from './sigCodes';
 
 // Each answer was read in the source named beside it (rule 7). Sums use a fact from the source.
 const ecfr = (part: string, title: string): Source => ({ title, url: `https://www.ecfr.gov/current/title-21/chapter-II/part-${part}` });
@@ -55,12 +56,6 @@ const household: Source = {
   url: 'https://www.fda.gov/regulatory-information/search-fda-guidance-documents/guidance-industry-guidelines-determining-metric-equivalents-household-measures',
 };
 const prefixes: Source = { title: 'NIST, Metric (SI) Prefixes', url: 'https://www.nist.gov/pml/owm/metric-si-prefixes' };
-// MedlinePlus: a code's meaning only. ISMP: that, and how a dose is written. Never a drug or legal fact.
-const abbreviations: Source = { title: 'MedlinePlus, Appendix B: Some Common Abbreviations', url: 'https://medlineplus.gov/appendixb.html' };
-const errorProne: Source = {
-  title: 'ISMP, List of Error-Prone Abbreviations, Symbols, and Dose Designations',
-  url: 'https://online.ecri.org/hubfs/ISMP/Resources/ISMP_ErrorProneAbbreviation_List.pdf',
-};
 
 export const starterQuestions: readonly Question[] = [
   {
