@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChunkyButton } from '@/components/ChunkyButton';
 import { Mascot } from '@/components/Mascot';
 import { ModeTile } from '@/components/ModeTile';
+import { PlanCard } from '@/components/PlanCard';
 import { RecoverCard } from '@/components/RecoverCard';
 import { SaveNotice } from '@/components/SaveNotice';
 import { mockExam } from '@/content/domains';
@@ -79,6 +80,8 @@ export default function HomeScreen() {
 
         {today.status === 'unavailable' && <SaveNotice reason={today.reason} />}
         {today.status === 'ready' && <RecoverCard />}
+
+        <PlanCard onOpen={(hasPlan) => router.push(hasPlan ? '/plan' : '/plan/setup')} />
 
         <ChunkyButton tone="yellow" label={cta} onPress={() => router.push('/study')} />
 

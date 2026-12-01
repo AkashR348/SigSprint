@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { loadProgress } from '@/lib/progressStore';
+import { useReminderSync } from '@/lib/useReminders';
 import { colors } from '@/theme/tokens';
 
 // Rejects harmlessly on a hot reload, when the splash is already gone.
@@ -19,6 +20,8 @@ export default function RootLayout() {
   useEffect(() => {
     void loadProgress();
   }, []);
+
+  useReminderSync();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});

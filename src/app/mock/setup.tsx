@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,7 +21,9 @@ export default function MockSetupScreen() {
   const router = useRouter();
   const state = useSyncExternalStore(subscribeProgress, getProgressState, getProgressState);
   const [mode, setMode] = useState<ExamMode>('exam');
-  const [length, setLength] = useState<ExamLength>('full');
+  // The study plan opens this screen on a mock exam day with the length it planned.
+  const asked = useLocalSearchParams().length;
+  const [length, setLength] = useState<ExamLength>(asked === 'half' ? 'half' : 'full');
   const [failed, setFailed] = useState(false);
   const [starting, setStarting] = useState(false);
   // Quitting takes two taps: ask, then agree.
