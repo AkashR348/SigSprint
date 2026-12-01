@@ -22,7 +22,9 @@ export type Dropped =
   | 'writerRefused'
   | 'writerFailed'
   | 'checkerRefused'
-  | 'checkerFailed';
+  | 'checkerFailed'
+  | 'supportRefused'
+  | 'supportFailed';
 
 export type Store = {
   /** Questions a domain holds that are not retired. */

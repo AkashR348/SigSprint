@@ -71,7 +71,6 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     totals.usage = addUsage(totals.usage, result.usage);
     return result;
   };
-  const failure = (result: { reason: string }) => (result.reason === 'refused' ? 'checkerRefused' : 'checkerFailed');
   const taken = new Set<string>();
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
@@ -83,11 +82,11 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     const question = shuffleChoices(draft, deps.random);
     // Rule 6: a refused or failed check drops the question; it is never kept unchecked.
     const verdict = spend(await deps.check(passage, { stem: question.stem, choices: question.choices }));
-    if (!verdict.ok) return drop(failure(verdict));
+    if (!verdict.ok) return drop(verdict.reason === 'refused' ? 'checkerRefused' : 'checkerFailed');
     if (verdict.value === null) return drop('checkerUnclear');
     if (verdict.value !== question.answer) return drop('checkerDisagreed');
     const support = spend(await deps.supports(passage, question));
-    if (!support.ok) return drop(failure(support));
+    if (!support.ok) return drop(support.reason === 'refused' ? 'supportRefused' : 'supportFailed');
     if (!support.value) return drop('unsupported');
     // Claimed only now: a draft the checks dropped must not block a sound one with the same stem.
     const key = stemKey(question.stem);

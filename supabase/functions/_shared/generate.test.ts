@@ -97,8 +97,8 @@ test.each([
 
 test.each([
   ['says the quote or explanation is not borne out', ok(false), 'unsupported'],
-  ['refuses', { ok: false, reason: 'refused', usage } as const, 'checkerRefused'],
-  ['fails', { ok: false, reason: 'unreadable', usage } as const, 'checkerFailed'],
+  ['refuses', { ok: false, reason: 'refused', usage } as const, 'supportRefused'],
+  ['fails', { ok: false, reason: 'unreadable', usage } as const, 'supportFailed'],
 ])('a question the checker agreed with is still dropped when the support check %s', async (_, verdict, why) => {
   const { deps, added, finished } = setup({ supports: jest.fn(async () => verdict) });
   await runBatch(deps, request);
