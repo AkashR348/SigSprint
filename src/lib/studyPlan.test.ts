@@ -3,6 +3,7 @@ import { domains } from '@/content/domains';
 import { addDays } from './days';
 import type { StudyPlan } from './planSave';
 import { freshProgress } from './progress';
+import { rateCard } from './review';
 import { comingDays, daysLeft, endPlan, examDayAllowed, fixedOn, goalFor, milestones, savePlan, topicAt, topicPractice, topicsDone } from './studyPlan';
 
 const START = '2026-11-30';
@@ -50,6 +51,12 @@ test('a missed day keeps its topic for the next day studied, and a studied day m
   expect(comingDays(plan, days, addDays(START, 3), 1)[0].plan).toEqual({ kind: 'topic', topic: topicAt(2) });
 });
 
+test('a day with only a flashcard rated counts as studied, as it does for the streak', () => {
+  const rated = rateCard(freshProgress(), START, 'card-1', 'good');
+  expect(rated?.days).toEqual({ [START]: 1 });
+  expect(topicsDone(plan, rated?.days ?? {}, addDays(START, 1))).toBe(1);
+});
+
 test("answers given today do not change today's topic", () => {
   expect(topicsDone(plan, { [START]: 12 }, START)).toBe(0);
 });
@@ -93,6 +100,14 @@ test('editing the minutes or the reminder keeps the day the plan began; a new ex
   expect(edited?.dailyGoal).toBe(45);
   const moved = first && savePlan(first, { minutes: 20, exam: '2027-02-01' }, later);
   expect(moved?.plan?.start).toBe(later);
+});
+
+test('on exam day the minutes and the reminder can still be edited without losing the date', () => {
+  const first = savePlan(freshProgress(), { minutes: 20, exam: '2027-01-11' }, START);
+  const edited = first && savePlan(first, { minutes: 30, exam: '2027-01-11', remind: 420 }, '2027-01-11');
+  expect(edited?.plan).toEqual({ start: START, minutes: 30, exam: '2027-01-11', remind: 420 });
+  // Once the date has passed it cannot be kept.
+  expect(first && savePlan(first, { minutes: 30, exam: '2027-01-11' }, '2027-01-12')).toBeNull();
 });
 
 test('a plan with an exam date that is not allowed is refused', () => {

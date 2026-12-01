@@ -21,7 +21,9 @@ exam weight and the one furthest ahead is taken, so any run of days holds the do
 the exam's shares and no domain sits in one block.
 
 The plan's place in the rotation is the number of topic days studied since `start`, before today
-(`topicsDone`). A day counts as studied when at least one answer was counted on it. A missed day
+(`topicsDone`). A day counts as studied when anything was counted toward its daily goal: a practice, mock exam or
+game answer, or a flashcard rated. That is the same count the streak uses, so a day with only
+flashcards moves the rotation on. A missed day
 adds nothing, so the topic it would have had is the next day's: this is what "the plan reshuffles
 from today" means, and it needs no stored calendar. Today's own answers do not move today's topic.
 The days ahead on the plan screen assume each day before them is studied.
@@ -37,7 +39,8 @@ A plan with an exam date fixes these days (`milestones`), and they keep their da
 | Light review | The day before the exam | Any plan |
 | Exam day | The exam date | Any plan |
 
-A fixed day opens the mock exam setup or the flashcards; it does not check that the exam was taken.
+A fixed day opens the flashcards, or the mock exam setup with the planned length already chosen; it
+does not check that the exam was taken.
 After the exam date the plan screen and the Home card say the date has passed and offer a new date
 or ending the plan. An exam date can be from tomorrow to 730 days ahead.
 
@@ -55,15 +58,20 @@ Because the reminders are set ahead and not sent by a server:
 - A student who does not open the app for 14 days stops getting reminders until they open it again.
 - A later day's reminder names the next topic not yet studied as things stood at the last sync.
 - A reminder is not shown while the app is open in front.
+- On Android 14 and later a reminder arrives at about the chosen time, not on the minute. The exact
+  alarm permission is not asked for; a study nudge does not need it.
 
 The first sync of a launch clears every notification the app has waiting, since nothing else sets
 any. After that only a day whose time or words changed is replaced. If the phone refuses, the state
 is `failed` and the next sync starts again from a cleared list. With notifications turned off in the
-phone's settings the state is `blocked`, and the plan screen says so with a way to the settings. In
+phone's settings the state is `blocked`, and the plan screen says so with a way to the settings. A
+phone that has never been asked, as after a restore from a backup, is `unasked`, and the plan screen
+offers to ask. Permission is asked for alerts and sound only, never a badge. In
 a browser there are no reminders: `reminder.web.ts` answers `unsupported` and the notifications
 package is never loaded.
 
-Android shows the reminder on its own channel, "Study reminder". `app.json` turns remote
+Android shows the reminder on its own channel, "Study reminder", made before permission is asked so
+the phone's prompt shows. Each reminder asks for the default sound, so iOS matches Android. `app.json` turns remote
 notifications off: the app has no server and asks for no push token.
 
 ## Pickers

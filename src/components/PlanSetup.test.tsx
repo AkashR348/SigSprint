@@ -123,6 +123,16 @@ test('an existing plan fills the form, and turning the reminder off saves it off
   expect(await savedNow()).toEqual({ ...baseSave, dailyGoal: 45, plan: { start: '2026-11-20', minutes: 45, exam: '2027-01-11' } });
 });
 
+test("on exam day the form keeps today's exam date, and the minutes save without losing it", async () => {
+  await loadSave({ ...baseSave, plan: { start: '2026-11-01', minutes: 20, exam: '2026-11-30' } });
+  await show();
+  expect(screen.getByText('Mon, Nov 30, 2026')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: '10 minutes a day' }));
+  await fireEvent.press(saveButton());
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(await savedNow()).toEqual({ ...baseSave, dailyGoal: 10, plan: { start: '2026-11-01', minutes: 10, exam: '2026-11-30' } });
+});
+
 test('an exam date that has passed is not kept in the form', async () => {
   await loadSave({ ...baseSave, plan: { start: '2026-10-01', minutes: 20, exam: '2026-11-15' } });
   await show();

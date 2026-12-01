@@ -28,15 +28,19 @@ export function useReminderState(): ReminderState | null {
   return useSyncExternalStore(subscribe, get, get);
 }
 
+/** Syncs at once, after the phone's answer about notifications may have changed. */
+export function syncRemindersNow(): Promise<void> {
+  const current = getProgressState();
+  if (current.status !== 'ready') return Promise.resolve();
+  return syncReminders(current.progress, new Date()).then(set);
+}
+
 /** Keeps the phone's reminders in step with saved progress. Mounted once, at the root. */
 export function useReminderSync() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const run = () => {
-      const current = getProgressState();
-      // Reminders are left as they are while the save can't be read.
-      if (current.status === 'ready') void syncReminders(current.progress, new Date()).then(set);
-    };
+    // Reminders are left as they are while the save can't be read.
+    const run = () => void syncRemindersNow();
     const soon = () => {
       clearTimeout(timer);
       timer = setTimeout(run, SETTLE_MS);

@@ -2,15 +2,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { domainName } from '@/content/domains';
-import { endPlanWarning, planEndFailed, planInvite, planPast, reminderBlocked } from '@/lib/planText';
+import { endPlanWarning, planEndFailed, planInvite, planPast, reminderBlocked, reminderUnasked } from '@/lib/planText';
 import { loadProgress, PROGRESS_KEY, resetProgressStoreForTests } from '@/lib/progressStore';
+import { askForReminders } from '@/lib/reminder';
 import { topicAt } from '@/lib/studyPlan';
-import { useReminderState } from '@/lib/useReminders';
+import { syncRemindersNow, useReminderState } from '@/lib/useReminders';
 
 import { PlanCard } from './PlanCard';
 import { PlanView } from './PlanView';
 
-jest.mock('@/lib/useReminders', () => ({ useReminderState: jest.fn() }));
+jest.mock('@/lib/useReminders', () => ({ useReminderState: jest.fn(), syncRemindersNow: jest.fn() }));
+jest.mock('@/lib/reminder', () => ({ askForReminders: jest.fn() }));
 
 // Only the calendar is faked; timers run for real so saves and renders settle as on a phone.
 function setToday(year: number, month: number, day: number) {
@@ -69,11 +71,14 @@ test('a plan shows the days left, today against the goal, the week ahead and the
   expect(screen.getByText('Reminder at 7:00 PM')).toBeTruthy();
   expect(screen.getByText('8 of 20 done today · 12 left')).toBeTruthy();
   expect(screen.getByRole('progressbar', { name: "Today's goal progress" })).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 40 });
-  expect(screen.getByLabelText(`Today, Mon, Nov 30: ${first}`)).toBeTruthy();
-  expect(screen.getByLabelText(`Sun, Dec 6: ${domainName(topicAt(6))}`)).toBeTruthy();
-  expect(screen.getByLabelText('Half mock exam. Mon, Dec 21 · halfway there')).toBeTruthy();
-  expect(screen.getByLabelText('Full mock exam. Mon, Jan 4 · one week before')).toBeTruthy();
-  expect(screen.getByLabelText('Exam day. Mon, Jan 11')).toBeTruthy();
+  // Labels say dates in full and carry no middle dot for a screen reader to read out.
+  expect(screen.getByLabelText('42 days left. Exam on Monday, January 11, 2027. 20 minutes a day, about 20 questions. Reminder at 7:00 PM')).toBeTruthy();
+  expect(screen.getByLabelText(`Today, Monday, November 30: ${first}`)).toBeTruthy();
+  expect(screen.getByLabelText(`Sunday, December 6: ${domainName(topicAt(6))}`)).toBeTruthy();
+  expect(screen.getByLabelText('Half mock exam. Monday, December 21, halfway there')).toBeTruthy();
+  expect(screen.getByLabelText('Full mock exam. Monday, January 4, one week before')).toBeTruthy();
+  expect(screen.getByLabelText('Exam day. Monday, January 11')).toBeTruthy();
+  expect(screen.getByText('Mon, Dec 21 · halfway there')).toBeTruthy();
 });
 
 test("the start button hands over today's topic with the day's count and goal", async () => {
@@ -131,6 +136,20 @@ test('a reminder the phone is blocking is said on the plan, and one that is off 
   expect(screen.queryByText(reminderBlocked)).toBeNull();
 });
 
+test('a reminder the phone was never asked about offers to ask, then syncs with whatever it answers', async () => {
+  reminder.mockReturnValue('unasked');
+  jest.mocked(askForReminders).mockResolvedValue('allowed');
+  await loadSave({ ...baseSave, plan });
+  reminder.mockReturnValue('unasked');
+  jest.mocked(askForReminders).mockResolvedValue('allowed');
+  await show();
+  expect(screen.getByText(reminderUnasked)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Turn on reminders' }));
+  expect(askForReminders).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(syncRemindersNow).toHaveBeenCalledTimes(1));
+});
+
 test('ending the plan asks first, and only agreeing removes it', async () => {
   await loadSave({ ...baseSave, xp: 30, plan });
   await show();
@@ -181,7 +200,7 @@ describe('the Home card', () => {
     expect(screen.getByText('STUDY PLAN · EXAM MON, JAN 11')).toBeTruthy();
     expect(screen.getByText(`Today: ${first}`)).toBeTruthy();
     expect(screen.getByText('12 questions left · Reminder 7:00 PM')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: `STUDY PLAN, EXAM MON, JAN 11. 42 days left. Today: ${first}. 12 questions left, Reminder 7:00 PM` }));
+    await fireEvent.press(screen.getByRole('button', { name: `Study plan. Exam on Monday, January 11. 42 days left. Today: ${first}. 12 questions left, Reminder 7:00 PM` }));
     expect(onOpen).toHaveBeenCalledWith(true);
   });
 

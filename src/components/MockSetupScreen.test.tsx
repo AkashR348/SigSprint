@@ -11,7 +11,11 @@ import { PROGRESS_KEY, resetProgressStoreForTests } from '@/lib/progressStore';
 
 const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: jest.fn(), dismissTo: mockDismissTo }) }));
+const mockParams = jest.fn((): Record<string, string> => ({}));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn(), dismissTo: mockDismissTo }),
+  useLocalSearchParams: () => mockParams(),
+}));
 jest.mock('expo-router/stack', () => ({ Stack: { Screen: () => null } }));
 
 const record: ExamRecord = {
@@ -143,4 +147,17 @@ test('an exam whose questions have changed can only be discarded', async () => {
   await press('Discard this exam');
   await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/mock/setup'));
   expect((await stored()).exam).toBeUndefined();
+});
+
+test("the study plan's half mock exam day opens setup with Half chosen, and anything else leaves Full", async () => {
+  resetProgressStoreForTests();
+  await AsyncStorage.clear();
+  mockParams.mockReturnValueOnce({ length: 'half' });
+  const half = await render(<MockSetupScreen />);
+  expect(screen.getByRole('radio', { name: 'Length, Half, 45 questions' })).toBeChecked();
+  half.unmount();
+  mockParams.mockReturnValue({ length: 'huge' });
+  await render(<MockSetupScreen />);
+  expect(screen.getByRole('radio', { name: 'Length, Full, 90 questions' })).toBeChecked();
+  mockParams.mockReturnValue({});
 });

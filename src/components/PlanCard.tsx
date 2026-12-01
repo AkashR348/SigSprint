@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { dayKey } from '@/lib/days';
-import { cardDetail, countdownText, dayTitle, planInvite, planPast, shortDateText } from '@/lib/planText';
+import { cardDetail, countdownText, dayTitle, planInvite, planPast, shortDateText, spokenDay } from '@/lib/planText';
 import { answeredOn } from '@/lib/progress';
 import { getProgressState, subscribeProgress } from '@/lib/progressStore';
 import { comingDays, daysLeft } from '@/lib/studyPlan';
@@ -11,7 +11,8 @@ import { colors, edge as edges, fonts, radius, space } from '@/theme/tokens';
 
 const EDGE = edges.tile;
 
-type Words = { kicker: string; title: string; detail: string; badge: number | null };
+// `spoken` opens the label in words; the kicker's capitals and dot are for the eye.
+type Words = { kicker: string; spoken: string; title: string; detail: string; badge: number | null };
 
 /** Home's way into the study plan. Draws nothing until the save is read, since there is no plan to speak of yet. */
 export function PlanCard({ onOpen }: { onOpen: (hasPlan: boolean) => void }) {
@@ -21,15 +22,16 @@ export function PlanCard({ onOpen }: { onOpen: (hasPlan: boolean) => void }) {
   // Home redraws at midnight through its own useToday, so this is today.
   const today = dayKey(new Date());
 
-  let words: Words = { kicker: 'STUDY PLAN', ...planInvite, badge: null };
+  let words: Words = { kicker: 'STUDY PLAN', spoken: 'Study plan', ...planInvite, badge: null };
   if (plan !== undefined) {
     const left = daysLeft(plan, today);
     const first = comingDays(plan, days, today, 1)[0];
     if (first === undefined || (left !== null && left < 0)) {
-      words = { kicker: 'STUDY PLAN', ...planPast, badge: null };
+      words = { kicker: 'STUDY PLAN', spoken: 'Study plan', ...planPast, badge: null };
     } else {
       words = {
         kicker: plan.exam === undefined || left === null ? 'STUDY PLAN' : `STUDY PLAN · EXAM ${shortDateText(plan.exam).toUpperCase()}`,
+        spoken: plan.exam === undefined || left === null ? 'Study plan' : `Study plan. Exam on ${spokenDay(plan.exam)}`,
         title: first.plan.kind === 'exam' ? 'Exam day. Good luck.' : `Today: ${dayTitle(first.plan)}`,
         detail: cardDetail(answeredOn(days, today), dailyGoal, plan),
         badge: left !== null && left > 0 ? left : null,
@@ -41,7 +43,7 @@ export function PlanCard({ onOpen }: { onOpen: (hasPlan: boolean) => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${words.kicker.replace(' · ', ', ')}.${spokenBadge} ${words.title}. ${words.detail.replace(' · ', ', ')}`}
+      accessibilityLabel={`${words.spoken}.${spokenBadge} ${words.title}. ${words.detail.replace(' · ', ', ')}`}
       onPress={() => onOpen(plan !== undefined)}
       style={styles.box}>
       {({ pressed }) => (

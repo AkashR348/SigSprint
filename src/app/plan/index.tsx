@@ -13,7 +13,7 @@ export default function PlanScreen() {
       onStart={(plan, answered, goal) => {
         if (plan.kind === 'topic') router.push({ pathname: '/practice/run', params: toParams(topicPractice(plan.topic, answered, goal)) });
         else if (plan.kind === 'review') router.push('/flashcards/setup');
-        else if (plan.kind !== 'exam') router.push('/mock/setup');
+        else if (plan.kind !== 'exam') router.push({ pathname: '/mock/setup', params: { length: plan.kind === 'halfMock' ? 'half' : 'full' } });
       }}
     />
   );

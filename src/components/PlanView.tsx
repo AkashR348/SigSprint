@@ -28,9 +28,12 @@ import {
   reminderBlocked,
   reminderFailed,
   reminderLine,
+  reminderUnasked,
   reminderUnsupported,
   shortDateText,
   spokenDate,
+  spokenDay,
+  spokenPace,
   startLabel,
   todayLine,
   weekdayText,
@@ -38,7 +41,8 @@ import {
 import { answeredOn, type Progress } from '@/lib/progress';
 import { getProgressState, subscribeProgress, updateProgress } from '@/lib/progressStore';
 import { comingDays, daysLeft, endPlan, milestones, type DayPlan } from '@/lib/studyPlan';
-import { useReminderState } from '@/lib/useReminders';
+import { askForReminders } from '@/lib/reminder';
+import { syncRemindersNow, useReminderState } from '@/lib/useReminders';
 import { useToday } from '@/lib/useToday';
 import { colors, fonts, radius, space } from '@/theme/tokens';
 
@@ -94,7 +98,7 @@ function Plan({ progress, plan, today, onEdit, onStart }: PlanProps) {
   const start = first === undefined ? null : startLabel(first);
   const reminder = useReminderState();
   const reminderNote =
-    plan.remind === undefined || past ? null : reminder === 'blocked' ? reminderBlocked : reminder === 'unsupported' ? reminderUnsupported : reminder === 'failed' ? reminderFailed : null;
+    plan.remind === undefined || past || reminder === null || reminder === 'on' || reminder === 'off' ? null : reminderNotes[reminder];
 
   return (
     <>
@@ -109,8 +113,8 @@ function Plan({ progress, plan, today, onEdit, onStart }: PlanProps) {
           accessible
           accessibilityLabel={
             left === null || plan.exam === undefined
-              ? `No exam date set. ${paceLine(plan)}. ${reminderLine(plan)}`
-              : `${countdownText(left)}. Exam on ${spokenDate(plan.exam)}. ${paceLine(plan)}. ${reminderLine(plan)}`
+              ? `No exam date set. ${spokenPace(plan)}. ${reminderLine(plan)}`
+              : `${countdownText(left)}. Exam on ${spokenDate(plan.exam)}. ${spokenPace(plan)}. ${reminderLine(plan)}`
           }
           style={styles.hero}>
           {left !== null && left > 1 && (
@@ -134,6 +138,8 @@ function Plan({ progress, plan, today, onEdit, onStart }: PlanProps) {
         <View style={styles.notice}>
           <Text style={styles.noticeText}>{reminderNote}</Text>
           {reminder === 'blocked' && <ChunkyButton tone="plain" label="Open settings" onPress={() => void Linking.openSettings()} />}
+          {/* Whatever the phone answers, the next sync shows it. */}
+          {reminder === 'unasked' && <ChunkyButton tone="plain" label="Turn on reminders" onPress={() => void askForReminders().then(syncRemindersNow)} />}
         </View>
       )}
 
@@ -168,7 +174,7 @@ function Plan({ progress, plan, today, onEdit, onStart }: PlanProps) {
             <View
               key={day}
               accessible
-              accessibilityLabel={`${i === 0 ? 'Today, ' : ''}${shortDateText(day)}: ${dayTitle(planned)}`}
+              accessibilityLabel={`${i === 0 ? 'Today, ' : ''}${spokenDay(day)}: ${dayTitle(planned)}`}
               style={[styles.day, i === 0 && styles.dayToday]}>
               <View style={styles.dayDate}>
                 <Text style={styles.dayWeek}>{weekdayText(day)}</Text>
@@ -188,6 +194,8 @@ function Plan({ progress, plan, today, onEdit, onStart }: PlanProps) {
     </>
   );
 }
+
+const reminderNotes = { unasked: reminderUnasked, blocked: reminderBlocked, unsupported: reminderUnsupported, failed: reminderFailed };
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 const milestoneLook: Record<'halfMock' | 'fullMock' | 'review' | 'exam', { icon: IconName; color: string; plan: DayPlan }> = {
@@ -211,8 +219,10 @@ function ComingUp({ plan, today }: { plan: StudyPlan; today: string }) {
       {rows.map(({ kind, day }) => {
         const note = milestoneNote(kind);
         const when = `${day === today ? 'Today' : shortDateText(day)}${note === null ? '' : ` · ${note}`}`;
+        // Said in full and without the dot, which a screen reader may read aloud.
+        const spoken = `${day === today ? 'Today' : spokenDay(day)}${note === null ? '' : `, ${note}`}`;
         return (
-          <View key={kind} accessible accessibilityLabel={`${dayTitle(milestoneLook[kind].plan)}. ${when}`} style={styles.milestone}>
+          <View key={kind} accessible accessibilityLabel={`${dayTitle(milestoneLook[kind].plan)}. ${spoken}`} style={styles.milestone}>
             <Ionicons name={milestoneLook[kind].icon} size={24} color={milestoneLook[kind].color} />
             <View style={styles.milestoneBody}>
               <Text style={styles.milestoneTitle}>{dayTitle(milestoneLook[kind].plan)}</Text>

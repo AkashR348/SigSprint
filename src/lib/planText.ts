@@ -29,6 +29,12 @@ export function spokenDate(day: string): string {
   return `${WEEKDAYS_LONG[d.getDay()]}, ${MONTHS_LONG[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
+/** A day as a screen reader should say it where the year is plain: "Monday, January 11". */
+export function spokenDay(day: string): string {
+  const d = dayStart(day);
+  return `${WEEKDAYS_LONG[d.getDay()]}, ${MONTHS_LONG[d.getMonth()]} ${d.getDate()}`;
+}
+
 export function weekdayText(day: string): string {
   return WEEKDAYS[dayStart(day).getDay()].toUpperCase();
 }
@@ -56,6 +62,11 @@ export function minutesNote(minutes: number): string {
 
 export function paceLine(plan: StudyPlan): string {
   return `${plan.minutes} minutes a day · about ${plural(plan.minutes * QUESTIONS_PER_MINUTE, 'question')}`;
+}
+
+/** `paceLine` without its dot, which a screen reader may say aloud. */
+export function spokenPace(plan: StudyPlan): string {
+  return `${plan.minutes} minutes a day, about ${plural(plan.minutes * QUESTIONS_PER_MINUTE, 'question')}`;
 }
 
 export function reminderLine(plan: StudyPlan): string {
@@ -149,6 +160,7 @@ export const planSaveFailed = "Your plan couldn't be saved, and nothing was chan
 export const planEndFailed = "The plan couldn't be ended, and nothing was changed. You can try again.";
 export const endPlanWarning = 'Ending the plan removes the exam date, the daily topics and the reminder. Your streak, points and daily goal stay.';
 export const reminderBlocked = `Notifications are turned off for this app in your phone's settings, so the reminder can't be shown.`;
+export const reminderUnasked = "This phone hasn't been asked to allow notifications yet, so the reminder can't be shown.";
 export const reminderUnsupported = 'Reminders work in the phone app, not in a browser.';
 export const reminderFailed = "The reminder couldn't be set just now. It will be tried again the next time you open the app.";
 

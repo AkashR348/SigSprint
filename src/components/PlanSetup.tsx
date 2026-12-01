@@ -58,8 +58,8 @@ const blockedText = { blocked: reminderBlocked, unsupported: reminderUnsupported
 
 function PlanForm({ plan, onSaved }: { plan: StudyPlan | undefined; onSaved: () => void }) {
   const today = dayKey(new Date());
-  // An exam date that has passed is not kept; the student picks a new one.
-  const [exam, setExam] = useState(plan?.exam !== undefined && examDayAllowed(plan.exam, today) ? plan.exam : undefined);
+  // An exam date that has passed is not kept; the student picks a new one. Today's is, so exam day can still be edited.
+  const [exam, setExam] = useState(plan?.exam !== undefined && plan.exam >= today ? plan.exam : undefined);
   const [noDate, setNoDate] = useState(plan !== undefined && plan.exam === undefined);
   const [minutes, setMinutes] = useState<PlanMinutes>(plan?.minutes ?? DEFAULT_MINUTES);
   const [remindOn, setRemindOn] = useState(plan?.remind !== undefined);
@@ -108,7 +108,7 @@ function PlanForm({ plan, onSaved }: { plan: StudyPlan | undefined; onSaved: () 
             icon="calendar"
             text={exam === undefined ? 'Pick your exam date' : dateText(exam)}
             spoken={exam === undefined ? 'not chosen' : spokenDate(exam)}
-            detail={exam === undefined ? undefined : awayText(daysBetween(today, exam))}
+            detail={exam === undefined ? undefined : exam === today ? 'Today' : awayText(daysBetween(today, exam))}
             value={dayStart(exam ?? addDays(today, FIRST_OFFER_DAYS))}
             min={dayStart(addDays(today, 1))}
             max={dayStart(addDays(today, MAX_PLAN_DAYS))}
@@ -157,7 +157,10 @@ function PlanForm({ plan, onSaved }: { plan: StudyPlan | undefined; onSaved: () 
         <Text accessibilityRole="header" style={styles.label}>DAILY REMINDER</Text>
         <View style={styles.switchRow}>
           <Ionicons name="notifications" size={24} color={colors.amber} />
-          <Text style={styles.switchText}>Remind me to study</Text>
+          {/* The switch carries the same words as its label, so a screen reader skips these. */}
+          <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.switchText}>
+            Remind me to study
+          </Text>
           <Switch
             accessibilityLabel="Remind me to study"
             value={remindOn}

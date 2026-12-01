@@ -120,8 +120,10 @@ export function examDayAllowed(exam: string, today: string): boolean {
  */
 export function savePlan(progress: Progress, choice: PlanChoice, today: string): Progress | null {
   if (!isDayKey(today) || !PLAN_MINUTES.includes(choice.minutes)) return null;
-  if (choice.exam !== undefined && !examDayAllowed(choice.exam, today)) return null;
   const old = progress.plan;
+  // The exam date already saved can be kept on exam day itself; a new one must be after today.
+  const kept = choice.exam !== undefined && choice.exam === old?.exam && choice.exam >= today;
+  if (choice.exam !== undefined && !kept && !examDayAllowed(choice.exam, today)) return null;
   const plan: StudyPlan = { start: old !== undefined && old.exam === choice.exam ? old.start : today, minutes: choice.minutes };
   if (choice.exam !== undefined) plan.exam = choice.exam;
   if (choice.remind !== undefined) plan.remind = choice.remind;

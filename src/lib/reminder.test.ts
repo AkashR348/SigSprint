@@ -28,7 +28,7 @@ const planned = (over: Partial<Progress> = {}): Progress => ({
   plan: { start: START, minutes: 20, exam: '2027-01-11', remind: 19 * 60 },
   ...over,
 });
-const permission = (granted: boolean) => ({ granted }) as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>;
+const permission = (granted: boolean, canAskAgain = false) => ({ granted, canAskAgain }) as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -43,7 +43,7 @@ test('the first sync clears the phone, then sets one dated reminder per day', as
   expect(phone.scheduleNotificationAsync).toHaveBeenCalledTimes(REMINDER_DAYS);
   expect(phone.scheduleNotificationAsync).toHaveBeenNthCalledWith(1, {
     identifier: `study-${START}`,
-    content: { title: 'Time to sprint', body: `Today is ${domainName(topicAt(0))}. 20 questions to go, and 42 days to your exam.` },
+    content: { title: 'Time to sprint', body: `Today is ${domainName(topicAt(0))}. 20 questions to go, and 42 days to your exam.`, sound: 'default' },
     trigger: { type: 'date', date: new Date(2026, 10, 30, 19).getTime(), channelId: 'study-reminder' },
   });
   // The phone is never asked for permission by a sync; only the setup screen asks.
@@ -95,6 +95,21 @@ test('with notifications turned off in settings the reminder is blocked, not on'
   expect(phone.scheduleNotificationAsync).not.toHaveBeenCalled();
 });
 
+test('a phone that was never asked, as after a restore, is unasked and not blocked', async () => {
+  phone.getPermissionsAsync.mockResolvedValue(permission(false, true));
+  expect(await syncReminders(planned(), morning)).toBe('unasked');
+  expect(phone.scheduleNotificationAsync).not.toHaveBeenCalled();
+  expect(phone.requestPermissionsAsync).not.toHaveBeenCalled();
+});
+
+test('a sync that throws does not stop the ones after it', async () => {
+  phone.getPermissionsAsync.mockImplementationOnce(() => {
+    throw new Error('broken');
+  });
+  expect(await syncReminders(planned(), morning)).toBe('failed');
+  expect(await syncReminders(planned(), morning)).toBe('on');
+});
+
 test('a refusal from the phone is a failure, and the next sync starts again from a cleared list', async () => {
   phone.scheduleNotificationAsync.mockRejectedValueOnce(new Error('refused'));
   expect(await syncReminders(planned(), morning)).toBe('failed');
@@ -106,11 +121,17 @@ test('a refusal from the phone is a failure, and the next sync starts again from
   expect(phone.scheduleNotificationAsync).toHaveBeenCalledTimes(REMINDER_DAYS);
 });
 
-test('Android gets its channel before a reminder is set', async () => {
+test('Android gets its channel before a reminder is set, and before the phone is asked for permission', async () => {
   const os = jest.replaceProperty(Platform, 'OS', 'android');
   await syncReminders(planned(), morning);
   expect(phone.setNotificationChannelAsync).toHaveBeenCalledWith('study-reminder', { name: 'Study reminder', importance: 3 });
   expect(phone.setNotificationChannelAsync.mock.invocationCallOrder[0]).toBeLessThan(phone.scheduleNotificationAsync.mock.invocationCallOrder[0]);
+
+  jest.clearAllMocks();
+  phone.getPermissionsAsync.mockResolvedValue(permission(false, true));
+  phone.requestPermissionsAsync.mockResolvedValue(permission(true));
+  expect(await askForReminders()).toBe('allowed');
+  expect(phone.setNotificationChannelAsync.mock.invocationCallOrder[0]).toBeLessThan(phone.requestPermissionsAsync.mock.invocationCallOrder[0]);
   os.restore();
 });
 
@@ -127,7 +148,10 @@ test('turning the reminder on asks the phone only when it has not already agreed
   phone.getPermissionsAsync.mockResolvedValue(permission(false));
   phone.requestPermissionsAsync.mockResolvedValue(permission(false));
   expect(await askForReminders()).toBe('blocked');
-  expect(phone.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  // Alerts and sound only: the app never sets a badge.
+  expect(phone.requestPermissionsAsync.mock.calls).toEqual([[{ ios: { allowAlert: true, allowSound: true, allowBadge: false } }]]);
+  // iOS has no channel to make.
+  expect(phone.setNotificationChannelAsync).not.toHaveBeenCalled();
   phone.requestPermissionsAsync.mockRejectedValue(new Error('no'));
   expect(await askForReminders()).toBe('failed');
 });
