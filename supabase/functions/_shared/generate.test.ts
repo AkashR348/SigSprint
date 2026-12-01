@@ -1,13 +1,14 @@
-import type { BankDomain, Draft, Passage, Usage } from './bank';
-import { parseRequest, runBatch, type Deps } from './generate';
-import { defaultSettings, type ModelResult } from './model';
-import type { BatchTotals } from './store';
+import type { BankDomain, Draft, Passage, Usage } from './bank.ts';
+import { parseRequest, runBatch, type Deps } from './generate.ts';
+import { defaultSettings, type ModelResult, type ModelSettings } from './model.ts';
+import type { BatchTotals } from './store.ts';
 
 const text = 'The refilling of a prescription for a controlled substance listed in Schedule II is prohibited. Prescriptions for Schedule III or IV substances may be refilled up to five times within six months.';
 const passage = (n: number): Passage => ({
   domain: 'federal',
   sourceTitle: '21 CFR Part 1306, Prescriptions (DEA)',
   sourceUrl: `https://www.ecfr.gov/current/title-21/chapter-II/part-130${n}`,
+  sourceVersion: 'eCFR as of 2026-11-27',
   heading: '§ 1306.12',
   text,
 });
@@ -24,28 +25,32 @@ const ok = <T,>(value: T): ModelResult<T> => ({ ok: true, value, usage });
 
 function setup(over: Partial<Deps> = {}, live = 0) {
   const added: { batchId: string; passage: Passage; question: Draft }[] = [];
-  const finished: BatchTotals[] = [];
+  const finished: (BatchTotals & { status: 'done' | 'failed' })[] = [];
   const store = {
     liveCount: jest.fn(async (_d: BankDomain) => live),
-    startBatch: jest.fn(async () => {}),
+    batchesSince: jest.fn(async (_since: Date) => 3),
+    startBatch: jest.fn(async (_id: string, _d: BankDomain, _s: ModelSettings) => true),
     addQuestion: jest.fn(async (batchId: string, p: Passage, question: Draft) => {
       added.push({ batchId, passage: p, question });
       return true;
     }),
-    finishBatch: jest.fn(async (_id: string, totals: BatchTotals) => {
-      finished.push(totals);
+    finishBatch: jest.fn(async (_id: string, status: 'done' | 'failed', totals: BatchTotals) => {
+      finished.push({ status, ...totals });
     }),
   };
   const deps: Deps = {
     settings: defaultSettings,
     cap: 400,
+    dailyBatches: 40,
     store,
     loadPassages: jest.fn(async (_d: BankDomain, count: number) => ({ passages: Array.from({ length: count }, (_, i) => passage(i)), unavailable: 0 })),
     write: jest.fn(async (p: Passage) => ok([draft(`Question about ${p.sourceUrl}, what is the refill limit?`)])),
     // Agrees with wherever the shuffle put the right choice.
     check: jest.fn(async (_p: Passage, q: Pick<Draft, 'stem' | 'choices'>) => ok<number | null>(q.choices.indexOf('No refills'))),
+    supports: jest.fn(async () => ok(true)),
     random: () => 0.3,
     newId: () => 'batch-1',
+    now: () => new Date('2026-12-01T21:30:00Z'),
     ...over,
   };
   return { deps, store, added, finished };
@@ -68,9 +73,13 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   }
   // The checker saw the shuffled choices and no answer.
   expect((deps.check as jest.Mock).mock.calls[0][1]).toEqual({ stem: added[0].question.stem, choices: added[0].question.choices });
-  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 400, outputTokens: 40 } };
-  expect(finished).toEqual([totals]);
-  expect(report).toEqual({ ran: true, batchId: 'batch-1', ...totals });
+  // The second check is shown the whole stored question, answer included.
+  expect((deps.supports as jest.Mock).mock.calls[0]).toEqual([added[0].passage, added[0].question]);
+  expect(store.batchesSince).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00Z'));
+  // Three calls a passage: writer, checker, support.
+  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 600, outputTokens: 60 } };
+  expect(finished).toEqual([{ status: 'done', ...totals }]);
+  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals });
 });
 
 test.each([
@@ -82,7 +91,19 @@ test.each([
   const { deps, added, finished } = setup({ check: jest.fn(async () => verdict), random: () => 0.99 });
   await runBatch(deps, request);
   expect(added).toEqual([]);
+  expect(deps.supports).not.toHaveBeenCalled();
   expect(finished[0]).toMatchObject({ drafts: 2, kept: 0, dropped: { [why]: 2 } });
+});
+
+test.each([
+  ['says the quote or explanation is not borne out', ok(false), 'unsupported'],
+  ['refuses', { ok: false, reason: 'refused', usage } as const, 'checkerRefused'],
+  ['fails', { ok: false, reason: 'unreadable', usage } as const, 'checkerFailed'],
+])('a question the checker agreed with is still dropped when the support check %s', async (_, verdict, why) => {
+  const { deps, added, finished } = setup({ supports: jest.fn(async () => verdict) });
+  await runBatch(deps, request);
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { [why]: 2 } });
 });
 
 test('a draft that fails a code check never reaches the checker', async () => {
@@ -94,8 +115,9 @@ test('a draft that fails a code check never reaches the checker', async () => {
 });
 
 test('the same stem twice in a batch is kept once', async () => {
-  const { deps, added, finished } = setup({ write: jest.fn(async () => ok([draft('Which refill limit applies to Schedule II?')])) });
-  await runBatch(deps, request);
+  const stem = 'Which refill limit applies to Schedule II?';
+  const { deps, added, finished } = setup({ write: jest.fn(async () => ok([draft(stem), draft(stem)])) });
+  await runBatch(deps, { ...request, passages: 1 });
   expect(added).toHaveLength(1);
   expect(finished[0]).toMatchObject({ kept: 1, dropped: { duplicate: 1 } });
 });
@@ -131,6 +153,54 @@ test('sources that could not be read are reported', async () => {
   expect(finished[0]).toMatchObject({ passages: 1, sourcesUnavailable: 1, kept: 1 });
 });
 
+test('a draft the checker drops does not block a sound one with the same stem', async () => {
+  const stem = 'Which refill limit applies to a Schedule II prescription?';
+  const wrong = draft(stem, { choices: ['One refill', 'No refills', 'Five refills', 'Two refills'] });
+  const { deps, added, finished } = setup({ write: jest.fn(async () => ok([wrong, draft(stem)])) });
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(added).toHaveLength(1);
+  expect(added[0].question.choices[added[0].question.answer]).toBe('No refills');
+  expect(finished[0]).toMatchObject({ drafts: 2, kept: 1, dropped: { checkerDisagreed: 1 } });
+});
+
+test('a batch stores only as many questions as the cap has room for', async () => {
+  const { deps, added, finished } = setup({}, 399);
+  await runBatch(deps, request);
+  expect(added).toHaveLength(1);
+  expect(finished[0]).toMatchObject({ kept: 1, dropped: { overCap: 1 } });
+});
+
+test('a batch that breaks partway is closed as failed, with the tokens it had spent', async () => {
+  const { deps, store, finished } = setup();
+  store.addQuestion.mockRejectedValueOnce(new Error('The bank answered 500'));
+  await expect(runBatch(deps, request)).rejects.toThrow('The bank answered 500');
+  // The other passage still ran to its end and is counted.
+  expect(finished).toEqual([expect.objectContaining({ status: 'failed', drafts: 2, kept: 1, usage: { inputTokens: 600, outputTokens: 60 } })]);
+});
+
+test('a batch whose sources cannot be loaded at all is closed as failed', async () => {
+  const { deps, finished } = setup({ loadPassages: jest.fn(async () => Promise.reject(new Error('no network'))) });
+  await expect(runBatch(deps, request)).rejects.toThrow('no network');
+  expect(finished).toEqual([expect.objectContaining({ status: 'failed', kept: 0, usage: { inputTokens: 0, outputTokens: 0 } })]);
+});
+
+test('a request sent twice with the same id runs once', async () => {
+  const id = '0b0e7c1e-6a8f-4f0e-9d5e-2f1c3a4b5c6d';
+  const { deps, store } = setup();
+  store.startBatch.mockResolvedValue(false);
+  expect(await runBatch(deps, { ...request, id })).toEqual({ ran: false, why: 'alreadyRun', batchId: id });
+  expect(store.startBatch).toHaveBeenCalledWith(id, 'federal', defaultSettings);
+  expect(deps.loadPassages).not.toHaveBeenCalled();
+  expect(deps.write).not.toHaveBeenCalled();
+});
+
+test('past the day\'s batch limit nothing is spent', async () => {
+  const { deps, store } = setup({ dailyBatches: 3 });
+  expect(await runBatch(deps, request)).toEqual({ ran: false, why: 'dailyLimit', today: 3 });
+  expect(store.startBatch).not.toHaveBeenCalled();
+  expect(deps.write).not.toHaveBeenCalled();
+});
+
 test('at the cap a batch spends nothing', async () => {
   const { deps, store } = setup({}, 400);
   expect(await runBatch(deps, request)).toEqual({ ran: false, why: 'cap', live: 400 });
@@ -143,6 +213,9 @@ test('at the cap a batch spends nothing', async () => {
 test('a request names a known domain and stays within the limits', () => {
   expect(parseRequest({ domain: 'safety' })).toEqual({ domain: 'safety', passages: 3, perPassage: 2 });
   expect(parseRequest({ domain: 'orderEntry', passages: 5, perPassage: 3 })).toEqual({ domain: 'orderEntry', passages: 5, perPassage: 3 });
+  const id = '0b0e7c1e-6a8f-4f0e-9d5e-2f1c3a4b5c6d';
+  expect(parseRequest({ domain: 'safety', id })).toEqual({ domain: 'safety', passages: 3, perPassage: 2, id });
+  expect(parseRequest({ domain: 'safety', id: 'batch-1' })).toBeNull();
   for (const bad of [null, 'safety', {}, { domain: 'law' }, { domain: 'safety', passages: 6 }, { domain: 'safety', passages: 0 }, { domain: 'safety', perPassage: 1.5 }, { domain: 'safety', passages: '2' }]) {
     expect(parseRequest(bad)).toBeNull();
   }

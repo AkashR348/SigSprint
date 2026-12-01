@@ -14,6 +14,8 @@ export type Passage = {
   domain: BankDomain;
   sourceTitle: string;
   sourceUrl: string;
+  // Which edition was fetched, so a reader can find the same text if the page has since changed.
+  sourceVersion: string | null;
   heading: string;
   text: string;
 };

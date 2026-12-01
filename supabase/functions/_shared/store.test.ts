@@ -1,11 +1,12 @@
-import type { Passage } from './bank';
-import { defaultSettings } from './model';
-import { supabaseStore } from './store';
+import type { Passage } from './bank.ts';
+import { defaultSettings } from './model.ts';
+import { supabaseStore } from './store.ts';
 
 const passage: Passage = {
   domain: 'federal',
   sourceTitle: '21 CFR Part 1306, Prescriptions (DEA)',
   sourceUrl: 'https://www.ecfr.gov/current/title-21/chapter-II/part-1306',
+  sourceVersion: 'eCFR as of 2026-11-27',
   heading: '§ 1306.12',
   text: 'The refilling of a prescription for a controlled substance listed in Schedule II is prohibited.',
 };
@@ -41,6 +42,15 @@ test('an empty domain counts zero, and an answer with no count is an error, not 
   await expect(answering(() => new Response('[]')).store.liveCount('safety')).rejects.toThrow('no count');
 });
 
+test('the day\'s batches are counted from the time given', async () => {
+  const { store, fetcher } = answering(() => new Response('[]', { headers: { 'Content-Range': '0-0/7' } }));
+  expect(await store.batchesSince(new Date('2026-12-01T00:00:00Z'))).toBe(7);
+  expect(sent(fetcher)).toMatchObject({
+    url: 'https://ref.supabase.co/rest/v1/generation_batches?select=id&created_at=gte.2026-12-01T00%3A00%3A00.000Z&limit=1',
+    headers: { Prefer: 'count=exact' },
+  });
+});
+
 test('a question is stored with its source and quote, and without a status so it starts pending', async () => {
   const { store, fetcher } = answering(() => new Response(null, { status: 201 }));
   expect(await store.addQuestion('batch-1', passage, question)).toBe(true);
@@ -54,6 +64,7 @@ test('a question is stored with its source and quote, and without a status so it
     explanation: question.explanation,
     source_title: passage.sourceTitle,
     source_url: passage.sourceUrl,
+    source_version: 'eCFR as of 2026-11-27',
     quote: passage.text,
     batch_id: 'batch-1',
   });
@@ -66,7 +77,8 @@ test('a stem the bank already holds is reported, and any other refusal is an err
 
 test('a batch starts with its settings and ends with its totals', async () => {
   const start = answering(() => new Response(null, { status: 201 }));
-  await start.store.startBatch('batch-1', 'federal', defaultSettings);
+  expect(await start.store.startBatch('batch-1', 'federal', defaultSettings)).toBe(true);
+  expect(await answering(() => new Response('{}', { status: 409 })).store.startBatch('batch-1', 'federal', defaultSettings)).toBe(false);
   expect(sent(start.fetcher).body).toEqual({
     id: 'batch-1',
     domain: 'federal',
@@ -76,7 +88,7 @@ test('a batch starts with its settings and ends with its totals', async () => {
   });
 
   const end = answering(() => new Response(null, { status: 204 }));
-  await end.store.finishBatch('batch-1', {
+  await end.store.finishBatch('batch-1', 'failed', {
     passages: 3,
     sourcesUnavailable: 1,
     drafts: 6,
@@ -87,7 +99,7 @@ test('a batch starts with its settings and ends with its totals', async () => {
   const request = sent(end.fetcher);
   expect(request).toMatchObject({ url: 'https://ref.supabase.co/rest/v1/generation_batches?id=eq.batch-1', method: 'PATCH' });
   expect(request.body).toMatchObject({
-    status: 'done',
+    status: 'failed',
     passages: 3,
     sources_unavailable: 1,
     drafts: 6,

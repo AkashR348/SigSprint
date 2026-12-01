@@ -1,5 +1,8 @@
-import type { Draft } from './bank';
-import { checkDraft, normalise, shuffleChoices, stemKey } from './check';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+import type { Draft } from './bank.ts';
+import { checkDraft, normalise, shuffleChoices, stemKey } from './check.ts';
 
 const passage =
   'A prescription for a controlled substance listed in Schedule II may not be refilled. Prescriptions for Schedule III or IV substances may be refilled up to five times within six months after the date of issue.';
@@ -30,6 +33,7 @@ test('a quote still matches across line breaks, case and curly quotes', () => {
 test.each([
   ['three choices', { choices: ['No refills', 'One refill', 'Five refills'] }],
   ['two choices alike', { choices: ['No refills', 'no  refills', 'Five refills', 'Two refills'] }],
+  ['two choices alike but for a full stop', { choices: ['No refills', 'No refills.', 'Five refills', 'Two refills'] }],
   ['an answer outside the choices', { answer: 4 }],
   ['an answer that is not whole', { answer: 0.5 }],
   ['an empty choice', { choices: ['No refills', ' ', 'Five refills', 'Two refills'] }],
@@ -41,7 +45,27 @@ test.each([
 
 test('a catch-all choice is dropped', () => {
   expect(checkDraft({ ...good, choices: ['No refills', 'One refill', 'Five refills', 'None of the above'] }, passage, none)).toBe('catchAll');
-  expect(checkDraft({ ...good, choices: ['No refills', 'One refill', 'Five refills', 'Both A and B'] }, passage, none)).toBe('catchAll');
+  for (const last of ['Both A and B', 'All of these', 'None of the choices', 'Neither of these', 'A and C', 'B & D only']) {
+    expect(checkDraft({ ...good, choices: ['No refills', 'One refill', 'Five refills', last] }, passage, none)).toBe('catchAll');
+  }
+});
+
+test('choices that differ inside, not only at the edge, stay distinct', () => {
+  expect(checkDraft({ ...good, choices: ['No refills', '1.5 refills', '15 refills', 'Two refills'] }, passage, none)).toBeNull();
+});
+
+test('a stem or explanation that names a choice by letter or place is dropped, since the choices are shuffled', () => {
+  for (const explanation of ['Choice A is right: no refills.', 'The first option is the rule.', 'B is correct because refills are prohibited.', 'See option (C).']) {
+    expect(checkDraft({ ...good, explanation }, passage, none)).toBe('letterRef');
+  }
+  expect(checkDraft({ ...good, stem: 'Which answer a pharmacist gives about Schedule II refills is right?' }, passage, none)).toBeNull();
+  expect(checkDraft({ ...good, explanation: 'Refilling is prohibited, so vitamin D is wrong here and no refills is right.' }, passage, none)).toBeNull();
+});
+
+test('one choice far longer than another is dropped, whichever it is', () => {
+  const long = 'Five refills within six months of the date it was issued';
+  expect(checkDraft({ ...good, choices: ['No refills', 'One refill', long, 'Two refills'] }, passage, none)).toBe('uneven');
+  expect(checkDraft({ ...good, choices: ['No refills at all', 'One refill, then none', 'Five refills in six months', 'Two refills'] }, passage, none)).toBeNull();
 });
 
 test('the answer may be the longest choice by two letters and no more', () => {
@@ -53,6 +77,14 @@ test('the answer may be the longest choice by two letters and no more', () => {
 test('a stem the bank already holds is a duplicate, whatever its case and punctuation', () => {
   const taken = new Set([stemKey('how many times may a schedule II prescription be refilled')]);
   expect(checkDraft(good, passage, taken)).toBe('duplicate');
+});
+
+test('the stem key strips and then lower-cases, exactly as the database builds its unique key', () => {
+  const sql = readFileSync(join(__dirname, '../../migrations/20261201000000_question_bank.sql'), 'utf8');
+  expect(sql).toContain("lower(regexp_replace(stem, '[^a-zA-Z0-9]+', '', 'g'))");
+  // Lower-casing first would turn the Kelvin sign into "k" and keep it.
+  expect(stemKey('What is 300 \u212A in \u00B0C?')).toBe('whatis300inc');
+  expect(stemKey('\u0130s it BID?')).toBe('sitbid');
 });
 
 test('shuffling moves the answer with its choice', () => {

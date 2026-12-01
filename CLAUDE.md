@@ -27,9 +27,9 @@ this SDK; read it before touching an Expo or React Native API.
 5. **No secret ships in the app or the repository.** The Claude API key lives only in the backend's
    secrets. The repository is public, so `.env*` files stay ignored and are never committed.
 6. **Every model call goes through one backend module**, `supabase/functions/_shared/model.ts`,
-   with the provider and model as settings; lint (`no-restricted-imports`) fails any other import
-   of the SDK. A failed or refused generation refuses; it never falls back to an unchecked
-   question. `model.test.ts` and `generate.test.ts` assert each.
+   with the provider, models and effort as settings; lint (`no-restricted-imports`) fails any
+   other import of the SDK outside a test. A failed or refused generation refuses; it never falls
+   back to an unchecked question. `model.test.ts` and `generate.test.ts` assert each.
 7. **Every question has one clearly correct answer and a stored source.** A question that cannot be
    confirmed against a primary source (FDA label, DEA rule, the PTCB outline), or where two answers
    could be argued, is dropped. Third-party practice questions are never copied or reworded.
@@ -82,12 +82,15 @@ this SDK; read it before touching an Expo or React Native API.
 
 13. **A bank question is written from a source the server fetched, and starts unpublished.** The
     generate function reads a label from DailyMed or a rule from the eCFR itself, and the writer
-    sees only that passage. A draft is stored only if its quote is in the passage word for word,
-    code finds one answer among four alike choices, and a second model call reaches the same answer
-    from the passage alone. Every stored question is `pending`; the app's key can read only
-    `published` rows, and no code publishes. `check.test.ts`, `generate.test.ts`, `sources.test.ts`
-    and `store.test.ts` assert each; nothing but reading the migration checks the database rules.
-    The rest is in `docs/question-bank.md`.
+    sees only that passage. A draft is stored only if its quote is in the passage word for word;
+    it has four distinct choices of like length, none a catch-all, with an answer that is not the
+    longest by more than two letters; a second model call, not shown the answer, picks the same
+    choice from the passage alone; and a third finds the quote and explanation borne out. Every
+    stored question is `pending`; the app's key can read only `published` rows, and no code
+    publishes. A batch is always closed with the tokens it spent, even when it fails.
+    `check.test.ts`, `generate.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
+    assert each; nothing but reading the migration checks the database rules. The rest is in
+    `docs/question-bank.md`.
 
 ## Layout
 
@@ -99,7 +102,7 @@ this SDK; read it before touching an Expo or React Native API.
 | `src/content` | Exam facts: domains, weights, mock exam shape, and the starter questions, drug cards, boxed warning cards and sig codes that ship in the app. |
 | `src/lib` | Pure logic and hooks. Logic that can be a pure function is one, with a test beside it. |
 | `src/theme` | Design tokens. |
-| `supabase` | The question bank's backend: `migrations` for its tables, `functions/generate` for the function Supabase runs, and `functions/_shared` for its logic, each with a test beside it. Relative imports there end in `.ts`, as Deno needs. |
+| `supabase` | The question bank's backend: `migrations` for its tables, `functions/generate` for the function Supabase runs, and `functions/_shared` for its logic, each with a test beside it. Relative imports there end in `.ts`, as Deno needs, and `functions/tsconfig.json` keeps `Deno` known only there; `npm run typecheck` checks both projects. |
 
 ## Checks
 

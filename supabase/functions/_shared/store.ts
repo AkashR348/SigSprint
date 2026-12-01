@@ -12,15 +12,29 @@ export type BatchTotals = {
 };
 
 // Every way a draft or a passage's writing can end without a stored question.
-export type Dropped = DropReason | 'notAnObject' | 'checkerDisagreed' | 'checkerUnclear' | 'writerRefused' | 'writerFailed' | 'checkerRefused' | 'checkerFailed';
+export type Dropped =
+  | DropReason
+  | 'notAnObject'
+  | 'checkerDisagreed'
+  | 'checkerUnclear'
+  | 'unsupported'
+  | 'overCap'
+  | 'writerRefused'
+  | 'writerFailed'
+  | 'checkerRefused'
+  | 'checkerFailed';
 
 export type Store = {
   /** Questions a domain holds that are not retired. */
   liveCount(domain: BankDomain): Promise<number>;
-  startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<void>;
+  /** False when a batch with this id already exists: the request was sent twice. */
+  /** Batches started at or after `since`, whatever became of them. */
+  batchesSince(since: Date): Promise<number>;
+  startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
   /** Stores a checked question as pending. False when the bank already holds the same stem. */
   addQuestion(batchId: string, passage: Passage, question: Draft): Promise<boolean>;
-  finishBatch(id: string, totals: BatchTotals): Promise<void>;
+  /** `failed`: the batch stopped on an error; its totals are what it reached. */
+  finishBatch(id: string, status: 'done' | 'failed', totals: BatchTotals): Promise<void>;
 };
 
 /** The bank over Supabase's REST API, with the service role key. That key never leaves the function. */
@@ -34,20 +48,21 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
     return response;
   }
 
+  async function count(path: string): Promise<number> {
+    const response = await send(`${path}&limit=1`, { method: 'GET', headers: { Prefer: 'count=exact' } });
+    // "0-0/57", or "*/0" when there are none. A missing header is NaN, never zero.
+    const total = Number(response.headers.get('content-range')?.split('/')[1] ?? 'none');
+    if (!Number.isInteger(total)) throw new Error('The bank gave no count');
+    return total;
+  }
+
   return {
-    async liveCount(domain) {
-      const response = await send(`/questions?select=id&domain=eq.${domain}&status=neq.retired&limit=1`, {
-        method: 'GET',
-        headers: { Prefer: 'count=exact' },
-      });
-      // "0-0/57", or "*/0" when there are none.
-      const total = Number(response.headers.get('content-range')?.split('/')[1]);
-      if (!Number.isInteger(total)) throw new Error('The bank gave no count');
-      return total;
-    },
+    liveCount: (domain) => count(`/questions?select=id&domain=eq.${domain}&status=neq.retired`),
+    batchesSince: (since) => count(`/generation_batches?select=id&created_at=gte.${encodeURIComponent(since.toISOString())}`),
     async startBatch(id, domain, settings) {
       const row = { id, domain, provider: settings.provider, writer_model: settings.writerModel, checker_model: settings.checkerModel };
-      await send('/generation_batches', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) });
+      const response = await send('/generation_batches', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }, [409]);
+      return response.status !== 409;
     },
     async addQuestion(batchId, passage, question) {
       const row = {
@@ -58,6 +73,7 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
         explanation: question.explanation,
         source_title: passage.sourceTitle,
         source_url: passage.sourceUrl,
+        source_version: passage.sourceVersion,
         quote: question.quote,
         batch_id: batchId,
       };
@@ -65,9 +81,9 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
       const response = await send('/questions', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }, [409]);
       return response.status !== 409;
     },
-    async finishBatch(id, totals) {
+    async finishBatch(id, status, totals) {
       const patch = {
-        status: 'done',
+        status,
         passages: totals.passages,
         sources_unavailable: totals.sourcesUnavailable,
         drafts: totals.drafts,

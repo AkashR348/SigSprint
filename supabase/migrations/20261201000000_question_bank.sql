@@ -7,7 +7,7 @@ create table public.generation_batches (
   provider text not null,
   writer_model text not null,
   checker_model text not null,
-  status text not null default 'running' check (status in ('running', 'done')),
+  status text not null default 'running' check (status in ('running', 'done', 'failed')),
   passages integer not null default 0,
   sources_unavailable integer not null default 0,
   drafts integer not null default 0,
@@ -29,6 +29,8 @@ create table public.questions (
   explanation text not null check (length(explanation) between 1 and 600),
   source_title text not null,
   source_url text not null check (source_url like 'https://%'),
+  -- The edition fetched: a label's version and date, or the date the eCFR was current to.
+  source_version text,
   -- The line of the source the answer rests on, word for word.
   quote text not null,
   -- pending: waiting to be read against its source. Only published rows reach the app.
@@ -53,6 +55,8 @@ begin
   return new;
 end;
 $$;
+
+revoke execute on function public.touch_updated_at() from public, anon, authenticated;
 
 create trigger questions_touch before update on public.questions
 for each row execute function public.touch_updated_at();

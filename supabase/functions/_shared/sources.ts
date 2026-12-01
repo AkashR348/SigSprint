@@ -110,7 +110,7 @@ export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   const out: string[] = [];
   let rest = text;
   while (rest.length > size) {
-    const stop = rest.lastIndexOf('. ', size);
+    const stop = rest.lastIndexOf('. ', size - 1);
     const cut = stop > size / 2 ? stop + 1 : size;
     out.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();
@@ -119,7 +119,7 @@ export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   return out;
 }
 
-type Doc = { sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<Section[]> };
+type Doc = { sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
 type Get = (url: string) => Promise<string>;
 
 async function latestRuleDate(get: Get): Promise<string> {
@@ -130,20 +130,34 @@ async function latestRuleDate(get: Get): Promise<string> {
   return date;
 }
 
+/** A label's version and date as its file states them, or null if it states neither. */
+export function splVersion(xml: string): string | null {
+  const version = /<versionNumber\s+value="(\d+)"/.exec(xml)?.[1];
+  const date = /<effectiveTime\s+value="(\d{4})(\d{2})(\d{2})/.exec(xml);
+  if (version === undefined || date === null) return null;
+  return `label version ${version}, ${date[1]}-${date[2]}-${date[3]}`;
+}
+
 /** The documents a domain is written from. */
 export function docsFor(domain: BankDomain): Doc[] {
   if (domain === 'federal') {
     return rules.map((rule) => ({
       sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (DEA)`,
       sourceUrl: rulePage(rule.part),
-      load: async (get) => ecfrSections(await get(ruleXml(await latestRuleDate(get), rule.part))),
+      load: async (get) => {
+        const date = await latestRuleDate(get);
+        return { version: `eCFR as of ${date}`, sections: ecfrSections(await get(ruleXml(date, rule.part))) };
+      },
     }));
   }
   const codes = labelSections[domain];
   return labels.map((label) => ({
     sourceTitle: `${label.brand} label, DailyMed`,
     sourceUrl: labelPage(label.setid),
-    load: async (get) => splSections(await get(labelXml(label.setid))).filter((s) => codes.includes(s.code)),
+    load: async (get) => {
+      const xml = await get(labelXml(label.setid));
+      return { version: splVersion(xml), sections: splSections(xml).filter((s) => codes.includes(s.code)) };
+    },
   }));
 }
 
@@ -160,10 +174,17 @@ export async function loadPassages(
   fetcher: typeof fetch,
   random: () => number,
 ): Promise<Loaded> {
-  const get: Get = async (url) => {
-    const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' } });
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-    return response.text();
+  // Each address is fetched once a batch: every rule asks the eCFR for the same date.
+  const fetched = new Map<string, Promise<string>>();
+  const get: Get = (url) => {
+    const read = async () => {
+      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' } });
+      if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+      return response.text();
+    };
+    const known = fetched.get(url) ?? read();
+    fetched.set(url, known);
+    return known;
   };
   const left = [...docsFor(domain)];
   const chosen: Doc[] = [];
@@ -173,13 +194,14 @@ export async function loadPassages(
   const loaded = await Promise.all(
     chosen.map(async (doc): Promise<Passage | null> => {
       try {
-        const stretches = (await doc.load(get)).flatMap((section) =>
+        const { version, sections } = await doc.load(get);
+        const stretches = sections.flatMap((section) =>
           windows(section.text)
             .filter((text) => text.length >= MIN_PASSAGE_CHARS)
             .map((text) => ({ heading: section.heading, text })),
         );
         if (stretches.length === 0) return null;
-        return { domain, sourceTitle: doc.sourceTitle, sourceUrl: doc.sourceUrl, ...pick(stretches, random) };
+        return { domain, sourceTitle: doc.sourceTitle, sourceUrl: doc.sourceUrl, sourceVersion: version, ...pick(stretches, random) };
       } catch {
         return null;
       }

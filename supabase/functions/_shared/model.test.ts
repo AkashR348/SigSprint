@@ -1,12 +1,13 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-import type { Passage } from './bank';
-import { answerFromSource, clientFor, defaultSettings, writeQuestions, type ModelClient } from './model';
+import type { Passage } from './bank.ts';
+import { answerFromSource, clientFor, defaultSettings, supportsAnswer, writeQuestions, type ModelClient } from './model.ts';
 
 const passage: Passage = {
   domain: 'federal',
   sourceTitle: '21 CFR Part 1306, Prescriptions (DEA)',
   sourceUrl: 'https://www.ecfr.gov/current/title-21/chapter-II/part-1306',
+  sourceVersion: 'eCFR as of 2026-11-27',
   heading: '§ 1306.12 Refilling prescriptions',
   text: 'The refilling of a prescription for a controlled substance listed in Schedule II is prohibited.',
 };
@@ -49,7 +50,7 @@ const request = (create: jest.Mock) => (create.mock.calls[0] as unknown[])[0] as
 
 test('the writer is sent the passage, the domain and the schema, on the writer model', async () => {
   const { client, create } = fake(message(JSON.stringify({ questions: [draft, draft, draft] })));
-  const result = await writeQuestions(client, { ...defaultSettings, writerModel: 'writer-x' }, passage, 2);
+  const result = await writeQuestions(client, { ...defaultSettings, writerModel: 'writer-x', effort: 'low' }, passage, 2);
 
   expect(result).toEqual({ ok: true, value: [draft, draft], usage: { inputTokens: 900, outputTokens: 210 } });
   expect(create).toHaveBeenCalledTimes(1);
@@ -59,7 +60,8 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.messages[0].content).toContain('Exam domain: Federal Requirements');
   expect(sent.messages[0].content).toContain('Write up to 2 questions');
   expect(sent.system).toContain('exactly one is correct');
-  expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ required: ['questions'] }) });
+  expect(sent.system).toContain('Never name a choice by its letter');
+  expect(sent.output_config).toEqual({ effort: 'low', format: { type: 'json_schema', schema: expect.objectContaining({ required: ['questions'] }) } });
 });
 
 test('the checker is sent the lettered choices without the answer, on the checker model', async () => {
@@ -73,6 +75,27 @@ test('the checker is sent the lettered choices without the answer, on the checke
   expect(sent.messages[0].content).not.toContain(draft.explanation);
   expect(sent.messages[0].content).not.toContain('answer');
   expect(sent.system).toContain('from the passage alone');
+  expect(sent.output_config?.effort).toBe('medium');
+  // Room to think as well as to answer.
+  expect(sent.max_tokens).toBeGreaterThanOrEqual(16000);
+});
+
+test('the support check is sent the marked answer, the quote and the explanation, on the checker model', async () => {
+  const { client, create } = fake(message('{"supported":"yes"}'));
+  const result = await supportsAnswer(client, { ...defaultSettings, checkerModel: 'checker-y' }, passage, draft);
+
+  expect(result).toEqual({ ok: true, value: true, usage: { inputTokens: 900, outputTokens: 210 } });
+  const sent = request(create);
+  expect(sent.model).toBe('checker-y');
+  expect(sent.messages[0].content).toContain(`<passage>\n${passage.text}\n</passage>`);
+  expect(sent.messages[0].content).toContain('Answer marked correct: No refills');
+  expect(sent.messages[0].content).toContain(`Quote: ${draft.quote}`);
+  expect(sent.messages[0].content).toContain(`Explanation: ${draft.explanation}`);
+});
+
+test('a support check that says no, or says neither, is not a yes', async () => {
+  expect(await supportsAnswer(fake(message('{"supported":"no"}')).client, defaultSettings, passage, draft)).toMatchObject({ ok: true, value: false });
+  expect(await supportsAnswer(fake(message('{"supported":"maybe"}')).client, defaultSettings, passage, draft)).toMatchObject({ ok: false, reason: 'unreadable' });
 });
 
 test('an unclear verdict is no answer', async () => {
