@@ -1,0 +1,72 @@
+import type { Draft } from './bank.ts';
+
+export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'quote' | 'longest' | 'uneven' | 'duplicate';
+
+const MIN_QUOTE = 20;
+// Mirrors `starterQuestions.test.ts`: the answer may not be the longest choice by more than this.
+const LONGEST_BY = 2;
+// A choice this many times the shortest, and this many letters longer, stands out whichever it is.
+const UNEVEN_TIMES = 2.5;
+const UNEVEN_LETTERS = 25;
+
+const CATCH_ALL = /\b(all|none|both|neither) of (the above|these|those|the (choices|answers|options))\b|\bboth [a-d] and [a-d]\b/i;
+// A whole choice such as "A and C" or "B & D only".
+const LETTER_PAIR = /^\(?[A-D]\)? ?(and|or|&) ?\(?[A-D]\)?( only)?\.?$/;
+// "Choice B", "option (C)", "the first choice", or a sentence opening "B is correct". Capitals only, so "answer a patient" passes.
+const LETTER_REF = /\b([Cc]hoice|[Oo]ption|[Aa]nswer)s? \(?[A-D]\b|\b(first|second|third|fourth|last) (choice|option|answer)\b|(^|[.;:!?] )[A-D] is (correct|right|incorrect|wrong)\b/;
+
+/** Lower case, straight quotes and single spaces, so a quote matches its source across line breaks. */
+export function normalise(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Letters and digits only; the database builds the same key for its unique index. */
+export function stemKey(stem: string): string {
+  // Strip, then lower case, in the database's order: lower-casing first can turn other letters into ASCII.
+  return stem.replace(/[^a-zA-Z0-9]+/g, '').toLowerCase();
+}
+
+/** A choice without case, spacing or the punctuation around it, so "No refills." is "No refills". */
+function choiceKey(choice: string): string {
+  return normalise(choice).replace(/^[\s"'(]+|[\s"').,;:!?]+$/g, '');
+}
+
+function isText(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.trim().length >= min && value.length <= max;
+}
+
+/** Why a draft is dropped, or null if it passes every check code can make. */
+export function checkDraft(draft: Draft, passage: string, taken: ReadonlySet<string>): DropReason | null {
+  if (!isText(draft.stem, 15, 400) || !isText(draft.explanation, 1, 600) || typeof draft.quote !== 'string') return 'shape';
+  if (!Array.isArray(draft.choices) || draft.choices.length !== 4) return 'shape';
+  if (!draft.choices.every((c) => isText(c, 1, 160))) return 'shape';
+  if (new Set(draft.choices.map(choiceKey)).size !== 4) return 'shape';
+  if (!Number.isInteger(draft.answer) || draft.answer < 0 || draft.answer > 3) return 'shape';
+  if (draft.choices.some((c) => CATCH_ALL.test(c) || LETTER_PAIR.test(c.trim()))) return 'catchAll';
+  // The choices are shuffled after this, so a letter or a place would point at the wrong one.
+  if ([draft.stem, draft.explanation].some((text) => LETTER_REF.test(text))) return 'letterRef';
+  const quote = normalise(draft.quote);
+  if (quote.length < MIN_QUOTE || !normalise(passage).includes(quote)) return 'quote';
+  const others = draft.choices.filter((_, i) => i !== draft.answer).map((c) => c.length);
+  if (draft.choices[draft.answer].length > Math.max(...others) + LONGEST_BY) return 'longest';
+  const lengths = draft.choices.map((c) => c.length);
+  const [shortest, longest] = [Math.min(...lengths), Math.max(...lengths)];
+  if (longest > shortest * UNEVEN_TIMES && longest - shortest > UNEVEN_LETTERS) return 'uneven';
+  if (taken.has(stemKey(draft.stem))) return 'duplicate';
+  return null;
+}
+
+/** The draft with its choices in a new order, so the answer's place is never the writer's habit. */
+export function shuffleChoices(draft: Draft, random: () => number): Draft {
+  const order = [0, 1, 2, 3];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { ...draft, choices: order.map((i) => draft.choices[i]), answer: order.indexOf(draft.answer) };
+}

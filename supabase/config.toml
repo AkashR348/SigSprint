@@ -1,0 +1,3 @@
+# The function checks its own key (GENERATE_KEY), so Supabase's JWT check is off for it.
+[functions.generate]
+verify_jwt = false
