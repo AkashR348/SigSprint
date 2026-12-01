@@ -67,6 +67,16 @@ this SDK; read it before touching an Expo or React Native API.
     `matchGame.test.ts` and `speedRound.test.ts` assert each. Answers score and count like
     practice; `MatchRunner.test.tsx` and `SpeedRunner.test.tsx` assert that. The rest is in
     `docs/games.md`.
+12. **The study plan is worked out, never stored day by day.** Saved progress holds only when the
+    plan began, its minutes, the exam date and the reminder time (`src/lib/planSave.ts`). A day's
+    topic comes from the exam weights in `domains.ts` and the days studied, so a missed day's topic
+    is never skipped, and saving a plan sets the daily goal from its minutes. `studyPlan.test.ts`
+    asserts each. Reminders are set on the phone alone, through `src/lib/reminder.ts`; lint
+    (`no-restricted-imports`) fails any other import of the notifications package. The phone is
+    asked for permission only when the reminder is turned on, no reminder is set for a day whose
+    goal is met or from exam day on, and a blocked or failed reminder is shown as that, never as on.
+    `reminderPlan.test.ts`, `reminder.test.ts` and `PlanSetup.test.tsx` assert each. The rest is in
+    `docs/study-plan.md`.
 
 ## Layout
 

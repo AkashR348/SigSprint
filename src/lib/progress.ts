@@ -1,5 +1,9 @@
+import { addDays, dayKey, isDayKey } from './days';
 import { parseGames, type GameBests } from './gameSave';
 import { parseExamRecords, parseSavedExam, type ExamRecord, type SavedExam } from './mockSave';
+import { parsePlan, type StudyPlan } from './planSave';
+
+export { addDays, dayKey, isDayKey };
 
 // What the phone remembers. `days` maps a local date (YYYY-MM-DD) to the answers and cards counted that day.
 // `handledBackups` lists backups already recovered or set aside, so none is offered or counted twice.
@@ -19,20 +23,14 @@ export type Progress = {
   exams?: ExamRecord[];
   // Best scores in the games.
   games?: GameBests;
+  // The study plan, absent until one is set up.
+  plan?: StudyPlan;
 };
 
 export const DEFAULT_DAILY_GOAL = 20;
 
 export function freshProgress(): Progress {
   return { version: 1, dailyGoal: DEFAULT_DAILY_GOAL, xp: 0, days: {} };
-}
-
-const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** True for a real calendar date written YYYY-MM-DD; 2026-02-30 is not one. */
-export function isDayKey(key: string): boolean {
-  const m = DAY_KEY.exec(key);
-  return m !== null && dayKey(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === key;
 }
 
 function isCount(value: unknown): value is number {
@@ -82,6 +80,11 @@ export function parseProgress(value: unknown): Progress | null {
     if (games === null) return null;
     progress.games = games;
   }
+  if (v.plan !== undefined) {
+    const plan = parsePlan(v.plan);
+    if (plan === null) return null;
+    progress.plan = plan;
+  }
   return progress;
 }
 
@@ -123,19 +126,6 @@ export function mergeRecovered(progress: Progress, found: Salvage | null, backup
   }
   const handled = [...new Set([...(progress.handledBackups ?? []), ...backupKeys])];
   return parseProgress({ ...progress, xp, days, handledBackups: handled });
-}
-
-/** The phone's local calendar day, so a streak turns over at the user's midnight. */
-export function dayKey(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-/** The day `days` after `key`; negative goes back. */
-export function addDays(key: string, days: number): string {
-  const [y, m, d] = key.split('-').map(Number);
-  return dayKey(new Date(y, m - 1, d + days));
 }
 
 const dayBefore = (key: string) => addDays(key, -1);
