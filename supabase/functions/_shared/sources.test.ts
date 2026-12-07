@@ -68,6 +68,7 @@ test('markup reads as the plain text a person sees, with a hard space as a space
   expect(plain('&constructor; &toString; &#x110000; &#99999999;')).toBe('&constructor; &toString; &#x110000; &#99999999;');
   // Marks nobody sees are not handed on, or a quote would carry them.
   expect(plain('hydro&shy;chloro&#8203;thiazide\u00ad \u200c25\ufeff mg&lrm;&rlm;\u200e\u200f\u2060\u2064')).toBe('hydrochlorothiazide 25 mg');
+  expect(plain('once\rdaily\u2028with\u2029food\u000cnow\u0085then')).toBe('once daily with food now then');
   // A `>` inside a quoted value does not end the tag.
   expect(plain('<a data-x="a>b" title=\'c>d\'>link</a> text')).toBe('link text');
 });

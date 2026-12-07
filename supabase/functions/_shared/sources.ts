@@ -182,6 +182,8 @@ export function plain(xml: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (whole, hex: string) => numbered(whole, parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (whole, dec: string) => numbered(whole, Number(dec)))
     .replace(/&([a-z][a-z0-9]*);/gi, named)
+    // A line break of any kind parts two words; the other unseen marks part nothing.
+    .replace(/[\u000b-\u000d\u0085\u2028\u2029]/g, ' ')
     .replace(UNSEEN_MARKS, '')
     .replace(/\s+/g, ' ')
     .trim();
