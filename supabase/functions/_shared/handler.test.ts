@@ -57,6 +57,7 @@ test.each([
   ['a negative cap', { DOMAIN_CAP: '-5' }],
   ['a cap that is not a number', { DOMAIN_CAP: 'lots' }],
   ['a daily limit of zero', { DAILY_BATCHES: '0' }],
+  ['a time budget that is not a number', { BATCH_SECONDS: 'long' }],
   ['an unknown effort', { MODEL_EFFORT: 'extreme' }],
 ])('%s is a missing setting, and nothing runs', async (_, over) => {
   const { status, body } = await read(await handle(post({ domain: 'safety' }), env(over), { fetcher: never }));
@@ -91,7 +92,8 @@ test('a good request runs a batch with the settings given and answers with its r
         asked.push(params);
         const user = String(params.messages[0].content);
         const lettered = /^([A-D])\. 10 mg once daily$/m.exec(user)?.[1];
-        const answer = user.includes('Write up to') ? { questions: [draft] } : lettered !== undefined ? { verdict: lettered } : { supported: 'yes' };
+        const judged = String(params.system).includes('belongs in a question bank');
+        const answer = user.includes('Write up to') ? { questions: [draft] } : judged ? { verdict: 'useful' } : lettered !== undefined ? { verdict: lettered } : { supported: 'yes' };
         return { content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 50, output_tokens: 5 } };
       }),
     },
@@ -111,9 +113,11 @@ test('a good request runs a batch with the settings given and answers with its r
   );
 
   expect(status).toBe(200);
-  expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, usage: { inputTokens: 150, outputTokens: 15 } });
+  expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, usage: { inputTokens: 200, outputTokens: 20 } });
   expect(made).toHaveBeenCalledWith({ provider: 'anthropic', writerModel: 'writer-x', checkerModel: 'claude-haiku-5-5', effort: 'low' }, 'api-key');
-  expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5']);
+  // Writer, usefulness, blind check, support. The bank holds nothing from this label, so nothing is compared.
+  expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
+  expect(fetcher.mock.calls.some(([input]) => String(input).includes('/questions?select=stem,choices,answer&source_url=eq.'))).toBe(true);
   expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
   expect(stored[0]).not.toHaveProperty('status');
 });

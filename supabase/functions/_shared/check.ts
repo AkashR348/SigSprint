@@ -1,6 +1,6 @@
 import type { Draft } from './bank.ts';
 
-export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'quote' | 'longest' | 'uneven' | 'duplicate';
+export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'negative' | 'quote' | 'longest' | 'uneven' | 'duplicate';
 
 const MIN_QUOTE = 20;
 // Mirrors `starterQuestions.test.ts`: the answer may not be the longest choice by more than this.
@@ -10,6 +10,25 @@ const UNEVEN_TIMES = 2.5;
 const UNEVEN_LETTERS = 25;
 
 const CATCH_ALL = /\b(all|none|both|neither) of (the above|these|those|the (choices|answers|options))\b|\bboth [a-d] and [a-d]\b/i;
+// A stem that asks for the wrong one: right only by what a list leaves out, which no source line proves.
+const SHOUTED = ['NOT', 'EXCEPT', 'LEAST'];
+const VERB = '(is|are|was|were|does|do|would|should|can|may|must)';
+const NEGATIVE_PHRASE = new RegExp(
+  `\\bwhich( one)?( of (the following|these))?( [\\w-]+){0,3}? ${VERB}( [\\w-]+){0,3}? not\\b` +
+    '|\\ball of (the following|these)\\b[^?]*\\bexcept\\b|\\bexcept which\\b|\\ball but\\b|\\b(is|are) (false|incorrect|untrue)\\b' +
+    '|\\b(which|what) [^?]*\\bleast (likely|appropriate|accurate|correct)\\b',
+  'i',
+);
+const ALL_CAPS = /^[A-Z]{2,}$/;
+
+/** Whether a stem asks for the exception. A capital NOT among capitals is label text ("DO NOT CRUSH"), not emphasis. */
+export function asksNegative(stem: string): boolean {
+  const words = stem.split(/[^A-Za-z]+/);
+  const label = (i: number) => words[i] === 'NOT' && (ALL_CAPS.test(words[i - 1] ?? '') || ALL_CAPS.test(words[i + 1] ?? ''));
+  const shouted = words.some((w, i) => SHOUTED.includes(w) && !label(i));
+  return shouted || NEGATIVE_PHRASE.test(stem);
+}
+
 // A whole choice such as "A and C" or "B & D only".
 const LETTER_PAIR = /^\(?[A-D]\)? ?(and|or|&) ?\(?[A-D]\)?( only)?\.?$/;
 // "Choice B", "option (C)", "the first choice", or a sentence opening "B is correct". Capitals only, so "answer a patient" passes.
@@ -50,6 +69,7 @@ export function checkDraft(draft: Draft, passage: string, taken: ReadonlySet<str
   if (draft.choices.some((c) => CATCH_ALL.test(c) || LETTER_PAIR.test(c.trim()))) return 'catchAll';
   // The choices are shuffled after this, so a letter or a place would point at the wrong one.
   if ([draft.stem, draft.explanation].some((text) => LETTER_REF.test(text))) return 'letterRef';
+  if (asksNegative(draft.stem)) return 'negative';
   const quote = normalise(draft.quote);
   if (quote.length < MIN_QUOTE || !normalise(passage).includes(quote)) return 'quote';
   const others = draft.choices.filter((_, i) => i !== draft.answer).map((c) => c.length);

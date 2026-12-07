@@ -1,4 +1,4 @@
-import type { Passage } from './bank.ts';
+import { SOURCE_LIMIT, type Passage } from './bank.ts';
 import { defaultSettings } from './model.ts';
 import { supabaseStore } from './store.ts';
 
@@ -49,6 +49,25 @@ test('the day\'s batches are counted from the time given', async () => {
     url: 'https://ref.supabase.co/rest/v1/generation_batches?select=id&created_at=gte.2026-12-01T00%3A00%3A00.000Z&limit=1',
     headers: { Prefer: 'count=exact' },
   });
+});
+
+test('the questions held from a source are asked for by its address, newest first, leaving out the retired', async () => {
+  const rows = [{ stem: question.stem, choices: question.choices, answer: 1 }];
+  const { store, fetcher } = answering(() => new Response(JSON.stringify(rows)));
+  expect(await store.questionsFrom(passage.sourceUrl)).toEqual([{ stem: question.stem, answer: 'No refills' }]);
+  const { url, method, headers } = sent(fetcher);
+  expect(method).toBe('GET');
+  expect(url).toBe(
+    `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${SOURCE_LIMIT}`,
+  );
+  expect(headers.apikey).toBe('service-key');
+});
+
+test('a source with nothing held is an empty list, and an answer that is not the rows is an error, never "none"', async () => {
+  expect(await answering(() => new Response('[]')).store.questionsFrom(passage.sourceUrl)).toEqual([]);
+  await expect(answering(() => new Response('{"message":"error"}')).store.questionsFrom(passage.sourceUrl)).rejects.toThrow('did not list');
+  await expect(answering(() => new Response('[{"stem":"x","choices":["a"],"answer":3}]')).store.questionsFrom(passage.sourceUrl)).rejects.toThrow('cannot hold');
+  await expect(answering(() => new Response(null, { status: 500 })).store.questionsFrom(passage.sourceUrl)).rejects.toThrow('500');
 });
 
 test('a question is stored with its source and quote, and without a status so it starts pending', async () => {

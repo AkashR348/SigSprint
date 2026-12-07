@@ -1,13 +1,13 @@
-import { addUsage, bankDomains, noUsage, type BankDomain, type Draft, type Passage } from './bank.ts';
+import { addUsage, bankDomains, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
 import { checkDraft, shuffleChoices, stemKey } from './check.ts';
-import type { ModelResult, ModelSettings } from './model.ts';
+import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
 import type { Loaded } from './sources.ts';
 import type { BatchTotals, Dropped, Store } from './store.ts';
 
 // `id` is the caller's own, so a request sent twice runs once.
 export type BatchRequest = { domain: BankDomain; passages: number; perPassage: number; id?: string };
 
-// One call stays inside the function's time limit: every passage runs at once.
+// Every passage runs at once; `budgetMs` is what keeps a call inside the function's time limit.
 export const MAX_PASSAGES = 5;
 export const MAX_PER_PASSAGE = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -35,11 +35,15 @@ export type Deps = {
   cap: number;
   // The most batches in one UTC day, whatever they kept: the ceiling on spend the cap is not.
   dailyBatches: number;
+  // How long a batch may start new model calls for. Past it, what is left is dropped and the batch is still closed.
+  budgetMs: number;
   store: Store;
   loadPassages(domain: BankDomain, count: number): Promise<Loaded>;
   write(passage: Passage, count: number): Promise<ModelResult<Draft[]>>;
   check(passage: Passage, question: Pick<Draft, 'stem' | 'choices'>): Promise<ModelResult<number | null>>;
   supports(passage: Passage, question: Draft): Promise<ModelResult<boolean>>;
+  useful(domain: BankDomain, question: Draft): Promise<ModelResult<UsefulVerdict>>;
+  sameFact(question: Draft, others: readonly Known[]): Promise<ModelResult<boolean>>;
   random(): number;
   newId(): string;
   now(): Date;
@@ -71,34 +75,77 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     totals.usage = addUsage(totals.usage, result.usage);
     return result;
   };
+  const stopAt = deps.now().getTime() + deps.budgetMs;
+  const late = () => deps.now().getTime() >= stopAt;
   const taken = new Set<string>();
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
+  // What the bank holds from each source, read once and added to as this batch keeps questions.
+  const held = new Map<string, Promise<Known[]>>();
+  const heldFrom = (url: string) => {
+    if (!held.has(url)) held.set(url, deps.store.questionsFrom(url));
+    return held.get(url)!;
+  };
+  // One question at a time per source, so two that ask the same fact cannot both pass by being compared at once.
+  const turns = new Map<string, Promise<void>>();
+  const inTurn = (url: string, job: () => Promise<void>): Promise<void> => {
+    const run = (turns.get(url) ?? Promise.resolve()).then(job).catch((error: unknown) => {
+      // A write that failed may still have landed: the next question from this source reads the bank afresh.
+      held.delete(url);
+      throw error;
+    });
+    turns.set(url, run.catch(() => {}));
+    return run;
+  };
 
   async function one(passage: Passage, draft: Draft): Promise<void> {
     if (typeof draft !== 'object' || draft === null) return drop('notAnObject');
     const fault = checkDraft(draft, passage.text, taken);
     if (fault !== null) return drop(fault);
     const question = shuffleChoices(draft, deps.random);
+    if (late()) return drop('outOfTime');
+    // First of the model checks: most drafts that fail, fail here, and the other checks are then not paid for.
+    const worth = spend(await deps.useful(passage.domain, question));
+    if (!worth.ok) return drop(worth.reason === 'refused' ? 'usefulRefused' : 'usefulFailed');
+    if (worth.value !== 'useful') return drop(worth.value);
+    if (late()) return drop('outOfTime');
     // Rule 6: a refused or failed check drops the question; it is never kept unchecked.
     const verdict = spend(await deps.check(passage, { stem: question.stem, choices: question.choices }));
     if (!verdict.ok) return drop(verdict.reason === 'refused' ? 'checkerRefused' : 'checkerFailed');
     if (verdict.value === null) return drop('checkerUnclear');
     if (verdict.value !== question.answer) return drop('checkerDisagreed');
+    if (late()) return drop('outOfTime');
     const support = spend(await deps.supports(passage, question));
     if (!support.ok) return drop(support.reason === 'refused' ? 'supportRefused' : 'supportFailed');
     if (!support.value) return drop('unsupported');
-    // Claimed only now: a draft the checks dropped must not block a sound one with the same stem.
-    const key = stemKey(question.stem);
-    if (taken.has(key)) return drop('duplicate');
-    if (room <= 0) return drop('overCap');
-    taken.add(key);
-    room -= 1;
-    if (await deps.store.addQuestion(batchId, passage, question)) totals.kept += 1;
-    else {
-      room += 1;
-      drop('duplicate');
-    }
+    await inTurn(passage.sourceUrl, async () => {
+      // The free checks first, so a draft they drop never pays for the comparison.
+      const key = stemKey(question.stem);
+      if (taken.has(key)) return drop('duplicate');
+      if (room <= 0) return drop('overCap');
+      // The slot is held from here, so questions from other sources cannot pass the cap while this one is compared.
+      room -= 1;
+      const release = (why: Dropped) => {
+        room += 1;
+        drop(why);
+      };
+      const known = await heldFrom(passage.sourceUrl);
+      // Past the limit the bank would hold questions this comparison was never shown.
+      if (known.length >= SOURCE_LIMIT) return release('sourceFull');
+      if (known.length > 0) {
+        if (late()) return release('outOfTime');
+        const same = spend(await deps.sameFact(question, known));
+        if (!same.ok) return release(same.reason === 'refused' ? 'sameFactRefused' : 'sameFactFailed');
+        if (same.value) return release('sameFact');
+      }
+      // The stem is claimed only now: a draft the checks dropped must not block a sound one with the same stem.
+      if (taken.has(key)) return release('duplicate');
+      taken.add(key);
+      if (await deps.store.addQuestion(batchId, passage, question)) {
+        totals.kept += 1;
+        known.push({ stem: question.stem, answer: question.choices[question.answer] });
+      } else release('duplicate');
+    });
   }
 
   let status: 'done' | 'failed' = 'failed';
@@ -108,6 +155,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     totals.sourcesUnavailable = unavailable;
     const settled = await Promise.allSettled(
       passages.map(async (passage) => {
+        if (late()) return drop('outOfTime');
         const written = spend(await deps.write(passage, request.perPassage));
         if (!written.ok) return drop(written.reason === 'refused' ? 'writerRefused' : 'writerFailed');
         totals.drafts += written.value.length;
