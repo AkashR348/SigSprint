@@ -109,7 +109,7 @@ test('a good request runs a batch with the settings given and answers with its r
   const made = jest.fn(() => client);
 
   const { status, body } = await read(
-    await handle(post({ domain: 'orderEntry', passages: 1, perPassage: 1 }), env({ WRITER_MODEL: 'writer-x', MODEL_EFFORT: 'low' }), { fetcher, client: made }),
+    await handle(post({ domain: 'orderEntry', passages: 2, perPassage: 1 }), env({ WRITER_MODEL: 'writer-x', MODEL_EFFORT: 'low' }), { fetcher, client: made }),
   );
 
   expect(status).toBe(200);

@@ -28,23 +28,92 @@ export const labels: readonly { brand: string; setid: string }[] = [
   { brand: 'Celebrex', setid: '2d6675e4-5859-4be2-8037-a20ce9f707aa' },
 ];
 
-// DEA rules in title 21, chapter II.
-export const rules: readonly { part: string; name: string }[] = [
-  { part: '1304', name: 'Records and Reports of Registrants' },
-  { part: '1305', name: 'Orders for Schedule I and II Controlled Substances' },
-  { part: '1306', name: 'Prescriptions' },
-  { part: '1317', name: 'Disposal' },
+type Rule = {
+  part: string;
+  name: string;
+  chapter: 'I' | 'II';
+  agency: 'FDA' | 'DEA';
+  domain: BankDomain;
+  // The only sections read from a part that is mostly about something else.
+  only?: readonly string[];
+};
+
+// Title 21: the DEA's rules are chapter II, the FDA's chapter I.
+export const rules: readonly Rule[] = [
+  { part: '1304', name: 'Records and Reports of Registrants', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1305', name: 'Orders for Schedule I and II Controlled Substances', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1306', name: 'Prescriptions', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1317', name: 'Disposal', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
+  {
+    part: '207',
+    name: 'Drug Listing and the National Drug Code',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'orderEntry',
+    only: ['207.33', '207.35', '207.37'],
+  },
+  { part: '210', name: 'Current Good Manufacturing Practice, General', chapter: 'I', agency: 'FDA', domain: 'orderEntry', only: ['210.3'] },
+  {
+    part: '211',
+    name: 'Current Good Manufacturing Practice for Finished Pharmaceuticals',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'orderEntry',
+    only: ['211.130', '211.137', '211.150', '211.204'],
+  },
 ];
 
-// The label sections each domain is written from, by their LOINC section codes.
-export const labelSections: Record<Exclude<BankDomain, 'federal'>, readonly string[]> = {
+// The label sections a domain is written from, by their LOINC section codes. Patient Safety has none:
+// a label's warnings are adverse effects, which the outline puts under Medications.
+export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
   // Indications, contraindications, adverse reactions, drug interactions.
   medications: ['34067-9', '34070-3', '34084-4', '34073-7'],
-  // Boxed warning, warnings and precautions, and the older "Warnings" section.
-  safety: ['34066-1', '43685-7', '34071-1'],
   // Dosage and administration, dosage forms and strengths, how supplied.
   orderEntry: ['34068-7', '43678-2', '34069-5'],
 };
+
+type Page = { url: string; name: string; site: 'FDA' | 'CDC'; domain: BankDomain };
+
+// Government pages read as HTML, for what no label or rule states.
+export const pages: readonly Page[] = [
+  {
+    url: 'https://www.fda.gov/drugs/medication-errors-related-cder-regulated-drug-products/fda-name-differentiation-project',
+    name: 'Name Differentiation Project, tall man lettering',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/safety/medwatch-fda-safety-information-and-adverse-event-reporting-program/reporting-serious-problems-fda',
+    name: 'Reporting Serious Problems to FDA, MedWatch',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/safety/reporting-serious-problems-fda/what-serious-adverse-event',
+    name: 'What is a Serious Adverse Event?',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/drug-safety-and-availability/medication-errors-related-cder-regulated-drug-products',
+    name: 'Medication Errors Related to CDER-Regulated Drug Products',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/clean-hands/hcp/clinical-safety/index.html',
+    name: 'Hand Hygiene for Healthcare Workers',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/vaccine-safety-systems/vaers/index.html',
+    name: 'About the Vaccine Adverse Event Reporting System, VAERS',
+    site: 'CDC',
+    domain: 'safety',
+  },
+];
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
 export const PASSAGE_CHARS = 8000;
@@ -52,12 +121,39 @@ const MIN_PASSAGE_CHARS = 200;
 
 export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setid}`;
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
-export const rulePage = (part: string) => `https://www.ecfr.gov/current/title-21/chapter-II/part-${part}`;
+export const rulePage = (rule: Pick<Rule, 'part' | 'chapter'>) =>
+  `https://www.ecfr.gov/current/title-21/chapter-${rule.chapter}/part-${rule.part}`;
 export const ruleXml = (date: string, part: string) =>
   `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-21.xml?part=${part}`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
-const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// Names are case-sensitive: `&Prime;` is not `&prime;`.
+const entities: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ldquo: '\u201c',
+  rdquo: '\u201d',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  ndash: '\u2013',
+  mdash: '\u2014',
+  hellip: '\u2026',
+  deg: '\u00b0',
+  micro: '\u00b5',
+  times: '\u00d7',
+  le: '\u2264',
+  ge: '\u2265',
+  frac12: '\u00bd',
+  frac14: '\u00bc',
+  frac34: '\u00be',
+  reg: '\u00ae',
+  trade: '\u2122',
+  copy: '\u00a9',
+};
 
 /** Markup as the plain text a reader sees. */
 export function plain(xml: string): string {
@@ -65,7 +161,7 @@ export function plain(xml: string): string {
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name.toLowerCase()] ?? whole)
+    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name] ?? entities[name.toLowerCase()] ?? whole)
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -105,6 +201,91 @@ export function ecfrSections(xml: string): Section[] {
   return out;
 }
 
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const ANY_TAG = /<(\/?)([a-zA-Z][\w-]*)\b([^>]*)>/g;
+
+/** Where each element a test picks begins and ends, outermost only. A `div` closes at its own `</div>`, not the first. */
+function elements(html: string, wanted: (name: string, attributes: string) => boolean): { open: number; inner: number; close: number; end: number }[] {
+  const out: { open: number; inner: number; close: number; end: number }[] = [];
+  let held: { name: string; open: number; inner: number; depth: number } | null = null;
+  ANY_TAG.lastIndex = 0;
+  for (let m = ANY_TAG.exec(html); m !== null; m = ANY_TAG.exec(html)) {
+    const name = m[2].toLowerCase();
+    const end = m.index + m[0].length;
+    if (held === null) {
+      if (m[1] === '/' || !wanted(name, m[3])) continue;
+      if (VOID.has(name) || m[3].endsWith('/')) out.push({ open: m.index, inner: end, close: end, end });
+      else held = { name, open: m.index, inner: end, depth: 1 };
+    } else if (name === held.name && !m[3].endsWith('/')) {
+      held.depth += m[1] === '/' ? -1 : 1;
+      if (held.depth === 0) {
+        out.push({ open: held.open, inner: held.inner, close: m.index, end });
+        held = null;
+      }
+    }
+  }
+  return out;
+}
+
+function without(html: string, wanted: (name: string, attributes: string) => boolean): string {
+  let out = '';
+  let from = 0;
+  for (const el of elements(html, wanted)) {
+    out += `${html.slice(from, el.open)} `;
+    from = el.end;
+  }
+  return out + html.slice(from);
+}
+
+const classes = (attributes: string) => (/\bclass\s*=\s*"([^"]*)"/i.exec(attributes)?.[1] ?? '').split(/\s+/);
+
+// Never article text, whatever the page.
+const CUT_TAGS = new Set(['script', 'style', 'nav', 'aside', 'form', 'footer', 'iframe', 'sup', 'figure']);
+// Blocks around the article on the two sites: dates, share links, reference lists, citation marks, buttons.
+const CUT_CLASSES = new Set([
+  'page-content-sources',
+  'cdc-page-title',
+  'cdc-page-title-bar',
+  'page-mobile-bar',
+  'dfe-section__nav',
+  'dfe-block--keep_reading',
+  'related-pages',
+  'cdc-references-cite',
+  'aside',
+  'btn',
+]);
+// A section that is mostly the names of other pages gives a writer nothing to quote.
+const MOSTLY_LINKS = 0.5;
+
+/** A table's rows and cells kept apart once its tags are gone, so a row still reads as a row. */
+const tablesAsText = (html: string) => html.replace(/<\/t[dh]>/gi, ' | ').replace(/<\/tr>/gi, ' ; ');
+
+export type WebPage = { version: string | null; sections: Section[] };
+
+/** The article of an FDA or CDC page: its date, and its text under each heading. Throws when the page is not the one expected. */
+export function webSections(html: string, site: Page['site']): WebPage {
+  const whole = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const title = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(whole)?.[1];
+  const main = elements(whole, (_, attributes) => /\brole\s*=\s*"main"/i.test(attributes));
+  if (title === undefined || main.length !== 1) throw new Error('the page has no single article');
+  const date = /<time\b[^>]*\bdatetime\s*=\s*"(\d{4}-\d{2}-\d{2})/i.exec(whole)?.[1];
+  const version = date === undefined ? null : site === 'FDA' ? `content current as of ${date}` : `page dated ${date}`;
+
+  const body = tablesAsText(
+    without(whole.slice(main[0].inner, main[0].close), (name, attributes) => CUT_TAGS.has(name) || classes(attributes).some((c) => CUT_CLASSES.has(c))),
+  );
+  const sections: Section[] = [];
+  const add = (heading: string, part: string) => {
+    const text = plain(part);
+    const linked = elements(part, (name) => name === 'a').reduce((sum, a) => sum + plain(part.slice(a.inner, a.close)).length, 0);
+    if (text.length > 0 && linked / text.length < MOSTLY_LINKS) sections.push({ code: '', heading, text });
+  };
+  const headings = elements(body, (name) => name === 'h2' || name === 'h3');
+  add(plain(title), body.slice(0, headings[0]?.open ?? body.length));
+  headings.forEach((h, i) => add(plain(body.slice(h.inner, h.close)), body.slice(h.end, headings[i + 1]?.open ?? body.length)));
+  return { version, sections };
+}
+
 /** A long text as stretches of at most `size`, each ending at a sentence where one is near. */
 export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   const out: string[] = [];
@@ -119,7 +300,7 @@ export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   return out;
 }
 
-type Doc = { sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
+type Doc = { kind: 'rule' | 'page' | 'label'; sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
 type Get = (url: string) => Promise<string>;
 
 async function latestRuleDate(get: Get): Promise<string> {
@@ -140,18 +321,21 @@ export function splVersion(xml: string): string | null {
 
 /** The documents a domain is written from. */
 export function docsFor(domain: BankDomain): Doc[] {
-  if (domain === 'federal') {
-    return rules.map((rule) => ({
-      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (DEA)`,
-      sourceUrl: rulePage(rule.part),
+  const fromRules: Doc[] = rules
+    .filter((rule) => rule.domain === domain)
+    .map((rule) => ({
+      kind: 'rule',
+      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (${rule.agency})`,
+      sourceUrl: rulePage(rule),
       load: async (get) => {
         const date = await latestRuleDate(get);
-        return { version: `eCFR as of ${date}`, sections: ecfrSections(await get(ruleXml(date, rule.part))) };
+        const sections = ecfrSections(await get(ruleXml(date, rule.part)));
+        return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));
-  }
-  const codes = labelSections[domain];
-  return labels.map((label) => ({
+  const codes = labelSections[domain] ?? [];
+  const fromLabels: Doc[] = (codes.length === 0 ? [] : labels).map((label) => ({
+    kind: 'label',
     sourceTitle: `${label.brand} label, DailyMed`,
     sourceUrl: labelPage(label.setid),
     load: async (get) => {
@@ -159,6 +343,15 @@ export function docsFor(domain: BankDomain): Doc[] {
       return { version: splVersion(xml), sections: splSections(xml).filter((s) => codes.includes(s.code)) };
     },
   }));
+  const fromPages: Doc[] = pages
+    .filter((page) => page.domain === domain)
+    .map((page) => ({
+      kind: 'page',
+      sourceTitle: `${page.name} (${page.site})`,
+      sourceUrl: page.url,
+      load: async (get) => webSections(await get(page.url), page.site),
+    }));
+  return [...fromLabels, ...fromRules, ...fromPages];
 }
 
 function pick<T>(items: readonly T[], random: () => number): T {
@@ -178,7 +371,7 @@ export async function loadPassages(
   const fetched = new Map<string, Promise<string>>();
   const get: Get = (url) => {
     const read = async () => {
-      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' } });
+      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json, text/html' } });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
       return response.text();
     };
@@ -186,10 +379,13 @@ export async function loadPassages(
     fetched.set(url, known);
     return known;
   };
-  const left = [...docsFor(domain)];
+  // Kinds take turns, so a domain's few rules and pages are not lost among its many labels.
+  const docs = docsFor(domain);
+  const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
   const chosen: Doc[] = [];
-  while (chosen.length < count && left.length > 0) {
-    chosen.push(...left.splice(Math.min(left.length - 1, Math.floor(random() * left.length)), 1));
+  for (let turn = 0; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {
+    const group = left[turn % left.length];
+    if (group.length > 0) chosen.push(...group.splice(Math.min(group.length - 1, Math.floor(random() * group.length)), 1));
   }
   const loaded = await Promise.all(
     chosen.map(async (doc): Promise<Passage | null> => {
