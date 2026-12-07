@@ -75,7 +75,7 @@ would never be closed and its tokens never recorded. A call already started stil
 so the budget is set well inside the platform's limit.
 
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
-live project with the next `npx supabase db push`.
+live project with the next `npx supabase db push --remote`.
 
 The source list is in `sources.ts`: the 24 labels the drug cards cite, and parts 1304, 1305, 1306
 and 1317 of 21 CFR. A new source is added there, and `sources.test.ts` holds it to a primary site.
