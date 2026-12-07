@@ -1,4 +1,5 @@
 import type { BankDomain, Passage } from './bank.ts';
+import { UNSEEN } from './check.ts';
 
 // Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card.
 export const labels: readonly { brand: string; setid: string }[] = [
@@ -28,23 +29,92 @@ export const labels: readonly { brand: string; setid: string }[] = [
   { brand: 'Celebrex', setid: '2d6675e4-5859-4be2-8037-a20ce9f707aa' },
 ];
 
-// DEA rules in title 21, chapter II.
-export const rules: readonly { part: string; name: string }[] = [
-  { part: '1304', name: 'Records and Reports of Registrants' },
-  { part: '1305', name: 'Orders for Schedule I and II Controlled Substances' },
-  { part: '1306', name: 'Prescriptions' },
-  { part: '1317', name: 'Disposal' },
+type Rule = {
+  part: string;
+  name: string;
+  chapter: 'I' | 'II';
+  agency: 'FDA' | 'DEA';
+  domain: BankDomain;
+  // The only sections read from a part that is mostly about something else.
+  only?: readonly string[];
+};
+
+// Title 21: the DEA's rules are chapter II, the FDA's chapter I.
+export const rules: readonly Rule[] = [
+  { part: '1304', name: 'Records and Reports of Registrants', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1305', name: 'Orders for Schedule I and II Controlled Substances', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1306', name: 'Prescriptions', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1317', name: 'Disposal', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
+  {
+    part: '207',
+    name: 'Drug Listing and the National Drug Code',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'orderEntry',
+    only: ['207.33', '207.35', '207.37'],
+  },
+  { part: '210', name: 'Current Good Manufacturing Practice, General', chapter: 'I', agency: 'FDA', domain: 'orderEntry', only: ['210.3'] },
+  {
+    part: '211',
+    name: 'Current Good Manufacturing Practice for Finished Pharmaceuticals',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'orderEntry',
+    only: ['211.130', '211.137', '211.150', '211.204'],
+  },
 ];
 
-// The label sections each domain is written from, by their LOINC section codes.
-export const labelSections: Record<Exclude<BankDomain, 'federal'>, readonly string[]> = {
+// The label sections a domain is written from, by their LOINC section codes. Patient Safety has none:
+// a label's warnings are adverse effects, which the outline puts under Medications.
+export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
   // Indications, contraindications, adverse reactions, drug interactions.
   medications: ['34067-9', '34070-3', '34084-4', '34073-7'],
-  // Boxed warning, warnings and precautions, and the older "Warnings" section.
-  safety: ['34066-1', '43685-7', '34071-1'],
   // Dosage and administration, dosage forms and strengths, how supplied.
   orderEntry: ['34068-7', '43678-2', '34069-5'],
 };
+
+type Page = { url: string; name: string; site: 'FDA' | 'CDC'; domain: BankDomain };
+
+// Government pages read as HTML, for what no label or rule states.
+export const pages: readonly Page[] = [
+  {
+    url: 'https://www.fda.gov/drugs/medication-errors-related-cder-regulated-drug-products/fda-name-differentiation-project',
+    name: 'Name Differentiation Project, tall man lettering',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/safety/medwatch-fda-safety-information-and-adverse-event-reporting-program/reporting-serious-problems-fda',
+    name: 'Reporting Serious Problems to FDA, MedWatch',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/safety/reporting-serious-problems-fda/what-serious-adverse-event',
+    name: 'What is a Serious Adverse Event?',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/drug-safety-and-availability/medication-errors-related-cder-regulated-drug-products',
+    name: 'Medication Errors Related to CDER-Regulated Drug Products',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/clean-hands/hcp/clinical-safety/index.html',
+    name: 'Hand Hygiene for Healthcare Workers',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/vaccine-safety-systems/vaers/index.html',
+    name: 'About the Vaccine Adverse Event Reporting System, VAERS',
+    site: 'CDC',
+    domain: 'safety',
+  },
+];
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
 export const PASSAGE_CHARS = 8000;
@@ -54,20 +124,67 @@ const MIN_PASSAGE_CHARS = 200;
 
 export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setid}`;
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
-export const rulePage = (part: string) => `https://www.ecfr.gov/current/title-21/chapter-II/part-${part}`;
+export const rulePage = (rule: Pick<Rule, 'part' | 'chapter'>) =>
+  `https://www.ecfr.gov/current/title-21/chapter-${rule.chapter}/part-${rule.part}`;
 export const ruleXml = (date: string, part: string) =>
   `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-21.xml?part=${part}`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
-const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
+const ANY_CASE = new Set(['amp', 'lt', 'gt', 'quot', 'apos', 'nbsp']);
+// A Map, so a name such as `constructor` finds nothing.
+const entities = new Map<string, string>([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['nbsp', ' '],
+  ['shy', ''],
+  ['lrm', ''],
+  ['rlm', ''],
+  ['zwj', ''],
+  ['zwnj', ''],
+  ['ZeroWidthSpace', ''],
+  ['ldquo', '\u201c'],
+  ['rdquo', '\u201d'],
+  ['lsquo', '\u2018'],
+  ['rsquo', '\u2019'],
+  ['ndash', '\u2013'],
+  ['mdash', '\u2014'],
+  ['hellip', '\u2026'],
+  ['deg', '\u00b0'],
+  ['micro', '\u00b5'],
+  ['times', '\u00d7'],
+  ['le', '\u2264'],
+  ['ge', '\u2265'],
+  ['frac12', '\u00bd'],
+  ['frac14', '\u00bc'],
+  ['frac34', '\u00be'],
+  ['reg', '\u00ae'],
+  ['trade', '\u2122'],
+  ['copy', '\u00a9'],
+]);
+const named = (whole: string, name: string) => entities.get(name) ?? (ANY_CASE.has(name.toLowerCase()) ? entities.get(name.toLowerCase()) : undefined) ?? whole;
+// A number that is no character stays as written.
+const numbered = (whole: string, code: number) => (Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole);
+// Soft hyphens, zero-width and direction marks: on the page but never seen. A question that held
+// one is refused, so a passage never does.
+const UNSEEN_MARKS = new RegExp(UNSEEN.source, 'g');
+// A whole tag: a quoted attribute value may hold a `>`.
+const TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
 
 /** Markup as the plain text a reader sees. */
 export function plain(xml: string): string {
   return xml
+    .replace(TAG, ' ')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name.toLowerCase()] ?? whole)
+    .replace(/&#x([0-9a-f]+);/gi, (whole, hex: string) => numbered(whole, parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (whole, dec: string) => numbered(whole, Number(dec)))
+    .replace(/&([a-z][a-z0-9]*);/gi, named)
+    // A line break of any kind parts two words; the other unseen marks part nothing.
+    .replace(/[\u000b-\u000d\u0085\u2028\u2029]/g, ' ')
+    .replace(UNSEEN_MARKS, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -107,6 +224,133 @@ export function ecfrSections(xml: string): Section[] {
   return out;
 }
 
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+// A quoted attribute value may hold a `>`.
+const ANY_TAG = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+// Their text is code or a fallback, never the article, and a tag written inside a script would be counted as one.
+const NOT_TEXT = /<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi;
+
+type Wanted = (name: string, attributes: string) => boolean;
+type Found = { open: number; inner: number; close: number; end: number };
+
+/** Where each element a test picks begins and ends, outermost only. A `div` closes at its own `</div>`, not the first. */
+function elements(html: string, wanted: Wanted): Found[] {
+  const out: Found[] = [];
+  let held: { name: string; open: number; inner: number; depth: number } | null = null;
+  for (const m of html.matchAll(ANY_TAG)) {
+    const name = m[2].toLowerCase();
+    const end = m.index + m[0].length;
+    if (held === null) {
+      if (m[1] === '/' || !wanted(name, m[3])) continue;
+      if (VOID.has(name) || m[3].endsWith('/')) out.push({ open: m.index, inner: end, close: end, end });
+      else held = { name, open: m.index, inner: end, depth: 1 };
+    } else if (name === held.name && !m[3].endsWith('/')) {
+      held.depth += m[1] === '/' ? -1 : 1;
+      if (held.depth === 0) {
+        out.push({ open: held.open, inner: held.inner, close: m.index, end });
+        held = null;
+      }
+    }
+  }
+  return out;
+}
+
+/** The markup without each element picked, or without those picked whose own content also passes `too`. */
+function without(html: string, wanted: Wanted, too: (inner: string) => boolean = () => true): string {
+  let out = '';
+  let from = 0;
+  for (const el of elements(html, wanted)) {
+    if (!too(html.slice(el.inner, el.close))) continue;
+    out += `${html.slice(from, el.open)} `;
+    from = el.end;
+  }
+  return out + html.slice(from);
+}
+
+const ATTRIBUTE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+
+/** An attribute's value, however it is quoted; '' for one with no value, undefined for one not there. */
+function attribute(attributes: string, name: string): string | undefined {
+  // Read one attribute at a time, so a name inside another's value is not taken for it.
+  for (const m of attributes.matchAll(ATTRIBUTE)) {
+    if (m[1].toLowerCase() === name) return m[2] ?? m[3] ?? m[4] ?? '';
+  }
+  return undefined;
+}
+const classes = (attributes: string) => (attribute(attributes, 'class') ?? '').split(/\s+/);
+
+// Never article text, whatever the page.
+const CUT_TAGS = new Set(['nav', 'aside', 'form', 'footer', 'iframe', 'figure']);
+// Blocks around the article on the two sites: dates, share links, reference lists, citation marks, buttons,
+// and text only a screen reader is given.
+const CUT_CLASSES = new Set([
+  'page-content-sources',
+  'cdc-page-title',
+  'cdc-page-title-bar',
+  'page-mobile-bar',
+  'dfe-section__nav',
+  'dfe-block--keep_reading',
+  'related-pages',
+  'cdc-references-cite',
+  'aside',
+  'btn',
+  'visually-hidden',
+  'sr-only',
+]);
+const notArticle: Wanted = (name, attributes) =>
+  CUT_TAGS.has(name) ||
+  classes(attributes).some((c) => CUT_CLASSES.has(c)) ||
+  attribute(attributes, 'hidden') !== undefined ||
+  attribute(attributes, 'aria-hidden') === 'true';
+// A link within the page that is only a footnote number or "Back to Top"; one that is words stays in its sentence.
+const inPage: Wanted = (name, attributes) => name === 'a' && (attribute(attributes, 'href') ?? '').startsWith('#');
+const isMark = (inner: string) => /^(\[?\d{1,3}\]?|[*\u2020\u2021]|back to top)$/i.test(plain(inner));
+// A section that is mostly the names of other pages gives a writer nothing to quote.
+const MOSTLY_LINKS = 0.5;
+
+/** A table's rows and cells kept apart once its tags are gone, so a row still reads as a row. */
+const tablesAsText = (html: string) => html.replace(/<\/t[dh]>/gi, ' | ').replace(/<\/tr>/gi, ' ; ');
+
+const DATE = /<time\b[^>]*\bdatetime\s*=\s*["']?(\d{4}-\d{2}-\d{2})/i;
+
+export type WebPage = { version: string | null; sections: Section[] };
+
+/** The article of an FDA or CDC page: its date, and its text under each heading. Throws when the page is not the one expected. */
+export function webSections(html: string, site: Page['site']): WebPage {
+  const whole = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(NOT_TEXT, ' ');
+  const main = elements(whole, (_, attributes) => attribute(attributes, 'role')?.toLowerCase() === 'main');
+  if (main.length !== 1) throw new Error('the page has no single article');
+  // The title and the date sit beside the article on the FDA's pages, so they are looked for in the
+  // page's <main>, never in its header or navigation.
+  const frame = elements(whole, (name) => name === 'main')[0] ?? main[0];
+  const around = whole.slice(Math.min(frame.open, main[0].open), Math.max(frame.end, main[0].end));
+  const h1 = elements(around, (name) => name === 'h1')[0];
+  if (h1 === undefined) throw new Error('the page has no title');
+  const title = plain(around.slice(h1.inner, h1.close));
+  // The FDA dates its content in one box; any other <time> there is something else.
+  const dated = site === 'FDA' ? elements(around, (_, attributes) => classes(attributes).includes('node-current-date'))[0] : { inner: 0, close: around.length };
+  const date = dated === undefined ? undefined : DATE.exec(around.slice(dated.inner, dated.close))?.[1];
+  const version = date === undefined ? null : site === 'FDA' ? `content current as of ${date}` : `page dated ${date}`;
+
+  const article = without(without(whole.slice(main[0].inner, main[0].close), notArticle), inPage, isMark);
+  // A raised link is a footnote mark; a raised figure, as in "mg/m2", is part of the sentence.
+  const body = tablesAsText(dropMarks(article));
+  const sections: Section[] = [];
+  const add = (heading: string, part: string) => {
+    const text = plain(part);
+    const linked = elements(part, (name) => name === 'a').reduce((sum, a) => sum + plain(part.slice(a.inner, a.close)).length, 0);
+    if (text.length > 0 && linked / text.length < MOSTLY_LINKS) sections.push({ code: '', heading, text });
+  };
+  // Deeper headings stay inside their section: an h4 list is one topic.
+  const headings = elements(body, (name) => name === 'h2' || name === 'h3');
+  add(title, body.slice(0, headings[0]?.open ?? body.length));
+  headings.forEach((h, i) => add(plain(body.slice(h.inner, h.close)), body.slice(h.end, headings[i + 1]?.open ?? body.length)));
+  return { version, sections };
+}
+
+/** Without each <sup> that holds a link; a raised or lowered figure left joins its word, as on the page. */
+const dropMarks = (html: string) => without(html, (name) => name === 'sup', (inner) => /<a\b/i.test(inner)).replace(/<\/?su[pb]\b[^>]*>/gi, '');
+
 /** A long text as stretches of at most `size`, each ending at a sentence where one is near. */
 export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   const out: string[] = [];
@@ -121,8 +365,9 @@ export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
   return out;
 }
 
-type Doc = { sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
-type Get = (url: string) => Promise<string>;
+type Doc = { kind: 'rule' | 'page' | 'label'; sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
+// `exact` refuses an answer from any other address: a page that has moved is not the page listed.
+type Get = (url: string, exact?: boolean) => Promise<string>;
 
 async function latestRuleDate(get: Get): Promise<string> {
   const titles: unknown = JSON.parse(await get(TITLES_URL));
@@ -142,18 +387,21 @@ export function splVersion(xml: string): string | null {
 
 /** The documents a domain is written from. */
 export function docsFor(domain: BankDomain): Doc[] {
-  if (domain === 'federal') {
-    return rules.map((rule) => ({
-      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (DEA)`,
-      sourceUrl: rulePage(rule.part),
+  const fromRules: Doc[] = rules
+    .filter((rule) => rule.domain === domain)
+    .map((rule) => ({
+      kind: 'rule',
+      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (${rule.agency})`,
+      sourceUrl: rulePage(rule),
       load: async (get) => {
         const date = await latestRuleDate(get);
-        return { version: `eCFR as of ${date}`, sections: ecfrSections(await get(ruleXml(date, rule.part))) };
+        const sections = ecfrSections(await get(ruleXml(date, rule.part)));
+        return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));
-  }
-  const codes = labelSections[domain];
-  return labels.map((label) => ({
+  const codes = labelSections[domain] ?? [];
+  const fromLabels: Doc[] = (codes.length === 0 ? [] : labels).map((label) => ({
+    kind: 'label',
     sourceTitle: `${label.brand} label, DailyMed`,
     sourceUrl: labelPage(label.setid),
     load: async (get) => {
@@ -161,6 +409,15 @@ export function docsFor(domain: BankDomain): Doc[] {
       return { version: splVersion(xml), sections: splSections(xml).filter((s) => codes.includes(s.code)) };
     },
   }));
+  const fromPages: Doc[] = pages
+    .filter((page) => page.domain === domain)
+    .map((page) => ({
+      kind: 'page',
+      sourceTitle: `${page.name} (${page.site})`,
+      sourceUrl: page.url,
+      load: async (get) => webSections(await get(page.url, true), page.site),
+    }));
+  return [...fromLabels, ...fromRules, ...fromPages];
 }
 
 function pick<T>(items: readonly T[], random: () => number): T {
@@ -178,20 +435,29 @@ export async function loadPassages(
 ): Promise<Loaded> {
   // Each address is fetched once a batch: every rule asks the eCFR for the same date.
   const fetched = new Map<string, Promise<string>>();
-  const get: Get = (url) => {
+  const get: Get = (url, exact = false) => {
     const read = async () => {
-      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' }, signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS) });
+      const response = await fetcher(url, {
+        headers: { Accept: 'application/xml, application/json, text/html' },
+        signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+      });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+      if (exact && (response.redirected || (response.url !== '' && response.url !== url))) throw new Error(`${url} has moved`);
       return response.text();
     };
     const known = fetched.get(url) ?? read();
     fetched.set(url, known);
     return known;
   };
-  const left = [...docsFor(domain)];
+  // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
+  // many labels, and a batch of one passage is not always a rule.
+  const docs = docsFor(domain);
+  const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
   const chosen: Doc[] = [];
-  while (chosen.length < count && left.length > 0) {
-    chosen.push(...left.splice(Math.min(left.length - 1, Math.floor(random() * left.length)), 1));
+  const start = Math.min(left.length - 1, Math.floor(random() * left.length));
+  for (let turn = start; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {
+    const group = left[turn % left.length];
+    if (group.length > 0) chosen.push(...group.splice(Math.min(group.length - 1, Math.floor(random() * group.length)), 1));
   }
   const loaded = await Promise.all(
     chosen.map(async (doc): Promise<Passage | null> => {

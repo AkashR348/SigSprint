@@ -6,12 +6,15 @@ import {
   labels,
   labelXml,
   loadPassages,
+  pages,
   plain,
+  rulePage,
   rules,
   ruleXml,
   splSections,
   splVersion,
   TITLES_URL,
+  webSections,
   windows,
 } from './sources.ts';
 
@@ -36,6 +39,10 @@ const ecfrFor = (part: string) => `<?xml version="1.0"?><DIV5 N="${part}" TYPE="
 <DIV8 N="${part}.12" TYPE="SECTION"><HEAD>§ ${part}.12 Refilling prescriptions; issuance of multiple prescriptions.</HEAD>
 <P>(a) The refilling of a prescription for a controlled substance listed in Schedule II is prohibited. ${filler('Each separate prescription is issued for a legitimate medical purpose.')}</P></DIV8>
 <DIV8 N="${part}.16" TYPE="SECTION"><HEAD>§ ${part}.16 [Reserved]</HEAD></DIV8></DIV5>`;
+// An FDA part, with the sections the bank may read and one it may not.
+const fdaPartFor = (part: string, codes: readonly string[]) => `<?xml version="1.0"?><DIV5 N="${part}" TYPE="PART"><HEAD>PART ${part}</HEAD>
+<DIV8 N="${part}.1" TYPE="SECTION"><HEAD>§ ${part}.1 Scope.</HEAD><P>${filler('The plumbing of a manufacturing plant is described here.')}</P></DIV8>
+${codes.map((code) => `<DIV8 N="${code}" TYPE="SECTION"><HEAD>§ ${code} Allowed.</HEAD><P>Section ${code} says this. ${filler('The drug product shall bear an expiration date.')}</P></DIV8>`).join('\n')}</DIV5>`;
 const ecfr = ecfrFor('1306');
 
 const titles = JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }, { number: 21, up_to_date_as_of: '2026-11-27' }] });
@@ -49,6 +56,21 @@ function serving(pages: Record<string, string>) {
 
 test('markup reads as the plain text a person sees, with a hard space as a space', () => {
   expect(plain('<P>5&#160;mg &amp; 10 mg&#x2014;<I>daily</I></P>')).toBe('5 mg & 10 mg— daily');
+  // CDC writes its quotes and dashes as names; left as names, a quote from the page would never match.
+  expect(plain('Anyone &mdash; patients &ndash; or &ldquo;topping off&rdquo; a provider&rsquo;s dispenser')).toBe(
+    'Anyone \u2014 patients \u2013 or \u201ctopping off\u201d a provider\u2019s dispenser',
+  );
+  expect(plain('&unknown; stays')).toBe('&unknown; stays');
+  // A name in another case is another character, except the few every page writes either way.
+  expect(plain('5&NBSP;mg &AMP; &Mdash; &Micro;')).toBe('5 mg & &Mdash; &Micro;');
+  expect(plain('2&frac12; tablets')).toBe('2\u00bd tablets');
+  // A name every object has is not an entity, and a number that is no character stays as written.
+  expect(plain('&constructor; &toString; &#x110000; &#99999999;')).toBe('&constructor; &toString; &#x110000; &#99999999;');
+  // Marks nobody sees are not handed on, or a quote would carry them.
+  expect(plain('hydro&shy;chloro&#8203;thiazide\u00ad \u200c25\ufeff mg&lrm;&rlm;\u200e\u200f\u2060\u2064')).toBe('hydrochlorothiazide 25 mg');
+  expect(plain('once\rdaily\u2028with\u2029food\u000cnow\u0085then')).toBe('once daily with food now then');
+  // A `>` inside a quoted value does not end the tag.
+  expect(plain('<a data-x="a>b" title=\'c>d\'>link</a> text')).toBe('link text');
 });
 
 test('a label gives its top-level sections, each with its subsections', () => {
@@ -69,6 +91,159 @@ test('a part of the eCFR gives each section with its heading', () => {
   expect(sections[0].text).toContain('listed in Schedule II is prohibited');
 });
 
+// The FDA's page template: the h1 and the date box sit outside the one element with role="main".
+const fdaPage = (body: string) => `<!DOCTYPE html><html><body><nav><h2 class="lcds-primary-nav__group-heading">Products</h2></nav>
+<main><article id="main-content" class="article main-content container-fluid" role="article">
+<header class="row content-header"><h1 class="content-title text-center">FDA Name Differentiation Project</h1></header>
+<aside class="col-md-2" role="complementary"><ul><li><a href="/drugs">Drugs</a></li></ul></aside>
+<div class="col-md-8" role="main">
+${body}
+<!--BEGIN QUALTRICS WEBSITE FEEDBACK SNIPPET--><div id="ZN_1"><!--DO NOT REMOVE-CONTENTS PLACED HERE--></div><!--END WEBSITE FEEDBACK SNIPPET-->
+</div>
+<aside class="col-md-2" role="complementary"><section id="block-entityviewcontent-4"><div class="region region-">
+  <aside class="lcds-card lcds-card--border-top" ><ul role="menu" class="lcds-description-list">
+  <li role="menuitem" class="node-current-date lcds-description-list__item"><div>
+      <h2 class="lcds-description-list__item-heading">Content current as of:</h2>
+      <p class="lcds-description-list__item-text"><time datetime="2026-06-12T11:24:00Z">06/12/2026</time>
+</p></div></li></ul></aside></div></section></aside>
+</article></main><footer>FDA footer</footer></body></html>`;
+
+const tallMan = fdaPage(`<h2 class="text-align-center">FDA List of Established Drug Names Recommended to Use Tall Man Lettering (TML)</h2>
+<p>Tall man lettering (TML) is a technique that uses uppercase lettering to help differentiate look-alike drug names.&nbsp; Starting on the left side of a drug name, TML highlights the differences between similar drug names by capitalizing dissimilar letters (e.g., vinBLAStine versus vinCRIStine and CISplatin versus CARBOplatin).<a href="#1"><sup><font size="2">1</font></sup></a>&nbsp; TML can be used along with color or bolding.</p>
+<div class="inset-column"><div class="table-responsive">
+<table border="1" cellpadding="0" cellspacing="0" class="table table-bordered table-striped" summary="Established drug names recommended to use tall man lettering " width="100%">
+	<tbody>
+		<tr>
+			<th scope="col">Established Name</th>
+			<th scope="col">Recommended Name</th>
+		</tr>
+		<tr>
+			<td scope="row">Bupropion<br />
+			Buspirone</td>
+			<td scope="row">buPROPion<br />
+			busPIRone</td>
+		</tr>
+	</tbody>
+</table></div></div>
+<p><a href="#top">Back to Top</a></p>`);
+
+// A page with no h2: its text comes before any heading, and what follows is lists of links.
+const errorsPage = fdaPage(`<p><a class="btn btn-default btn-sm" href="/fda-en-espanol/x" title="¿Qué es?">Español</a></p><p>The <a href="https://www.nccmerp.org/about-medication-errors">National Coordinating Council for Medication Error Prevention and Analysis</a> (NCC MERP) defines a medication error as any preventable event that may cause or lead to inappropriate medication use or patient harm while the medication is in the control of a healthcare provider, patient, or consumer.&nbsp;A medication error may or may not result in an adverse event.</p><div class="aside"><a href="/files/Form3500_0.jpg"><img loading="lazy" src="/files/Form3500_0.jpg" alt="Form 3500"></a><a class="btn btn-link" href="/form">Form 3500</a></div><div class="embed-responsive embed-responsive-16by9"><iframe allowfullscreen frameborder="0" height="315" src="https://www.youtube.com/embed/6QGBHQfg52Y"></iframe></div><hr><h3>FDA Guidance for Industry</h3><p>We update guidances periodically.</p><p><a href="/media/72144/download?attachment" title="Contents of a Complete Submission">FDA guidance for industry, Contents of a Complete Submission for the Evaluation of Proprietary Names</a></p><p><a href="/media/2">FDA guidance for industry, Safety Considerations for Container Labels and Carton Labeling Design to Minimize Medication Errors</a></p><h3>Resources For You</h3><ul><li><a href="/a">Medication Errors: Technical Series on Safer Primary Care</a></li></ul>`);
+
+// The CDC's template: everything is inside <main role="main">, the article among title bars, rails and a sources block.
+const cdcPage = `<!DOCTYPE html><html><head><style>.x{}</style></head><body>
+<main  class="container cdc-main" role="main" aria-label="Main Content Area">
+<div class="cdc-page-title cdc-page-offset syndicate"><h1>Clinical Safety: Hand Hygiene for Healthcare Workers</h1></div>
+<section class="cdc-page-title-bar cdc-page-offset noindex cdc-page-title-bar--audience">
+		<div class="cdc-page-title-bar__item cdc-page-title-bar__item--audience">
+			For Health Care Providers		</div>
+	<div class="cdc-page-title-bar__content">
+					<time class="cdc-page-title-bar__item cdc-page-title-bar__item--date" datetime="2026-12-04 05:00:00">
+				Dec. 4, 2026			</time>
+			</div>
+</section>
+<div class="cdc-dfe-body "><div class="cdc-dfe-body__center ">
+<div class="dfe-section__nav hide" id="dfe-section__nav"></div>
+<h2 class="editor-block--title" id="heading-2b__ymzdkq">Key points</h2>
+<p>Cleaning your hands reduces the spread of germs &mdash; including those resistant to antibiotics.</p>
+<a class="onThisPageAnchor" id="x-recommendations" name="Recommendations" title="Recommendations"><!-- --></a>
+<h2 class="editor-block--title" id="heading-r">Recommendations</h2>
+					<h3 class="accordion-header">
+						<button aria-controls="accordion-panel-TzivzZT51G" aria-expanded="false" class="accordion-button collapsed" data-bs-target="#accordion-panel-TzivzZT51G" data-bs-toggle="collapse" type="button">
+							<span>Know how to use alcohol-based hand sanitizer (ABHS)</span>
+						</button>
+					</h3>
+					<div class="accordion-collapse collapse" id="accordion-panel-TzivzZT51G">
+						<div class="accordion-body">
+							<ol class="nested-list nested-list--letters ">
+<li class="level-1">Put product on hands and rub hands together.</li>
+<li class="level-1">Cover all surfaces and rub until hands feel dry.<ol>
+<li class="level-2">This should take around 20 seconds.</li>
+</ol>
+</li>
+<li class="level-1"><strong><strong>Pay attention to the areas providers frequently miss</strong></strong><span class="cdc-references-cite"><a class="cdc-references-cite__link" href="#cdcreference_3" aria-label="Reference link 3">3</a></span><strong>:</strong><ol>
+<li class="level-2">Thumbs</li>
+</ol></li></ol></div></div>
+					<h3 class="accordion-header"><button class="accordion-button collapsed" type="button"><span>Know the safety risks of refilling or &ldquo;topping off&rdquo; soap</span></button></h3>
+					<div class="accordion-collapse collapse"><div class="accordion-body"><p>Do not add soap to a partially empty dispenser; a provider&rsquo;s hands can be contaminated.</p></div></div>
+<div class="dfe-block dfe-block--keep_reading" data-metric-block="keep-reading"><h3>Keep Reading</h3><a href="/x">About Hand Hygiene</a></div>
+</div><div class="cdc-dfe-body__right page-right-rail"><aside class="page-right-rail__static noindex" role="complementary"><h2 class="on-this-page__heading">On This Page</h2><ul><li>Key points</li></ul></aside></div></div>
+<section class="container page-mobile-bar"><time class="page-mobile-bar__item page-mobile-bar__item--date" datetime="2026-12-04 00:00:00">Dec. 4, 2026</time></section>
+<div class="page-content-sources noindex"><h2>Sources and Page Info</h2><div class="updated-date"><span>Updated:</span> February 27, 2024</div><ol id="page_references"><li>Boyce JM. Guideline for hand hygiene.</li></ol></div>
+</main><footer>CDC footer</footer><script>var a = "<h2>not a heading</h2>";</script></body></html>`;
+
+test('an FDA page gives its article alone, with its date, a table read row by row and nothing from around it', () => {
+  const { version, sections } = webSections(tallMan, 'FDA');
+  expect(version).toBe('content current as of 2026-06-12');
+  expect(sections.map((s) => s.heading)).toEqual(['FDA List of Established Drug Names Recommended to Use Tall Man Lettering (TML)']);
+  const text = sections[0].text;
+  expect(text).toContain('by capitalizing dissimilar letters (e.g., vinBLAStine versus vinCRIStine and CISplatin versus CARBOplatin). TML can be used');
+  expect(text).toContain('Established Name | Recommended Name | ; Bupropion Buspirone | buPROPion busPIRone | ;');
+  for (const stray of ['Content current as of', 'Products', 'Drugs', 'QUALTRICS', 'footer', 'CARBOplatin). 1']) expect(text).not.toContain(stray);
+});
+
+test('text before any heading is a section under the page\u2019s own title, and a list of links is not a section', () => {
+  const { sections } = webSections(errorsPage, 'FDA');
+  expect(sections.map((s) => s.heading)).toEqual(['FDA Name Differentiation Project']);
+  expect(sections[0].text).toMatch(/^The National Coordinating Council .* may or may not result in an adverse event\.$/);
+  for (const stray of ['Español', 'Form 3500', 'Guidance']) expect(sections[0].text).not.toContain(stray);
+});
+
+test('a CDC page is split at its headings, with its button headings read and its rails, marks and sources left out', () => {
+  const { version, sections } = webSections(cdcPage, 'CDC');
+  expect(version).toBe('page dated 2026-12-04');
+  expect(sections.map((s) => s.heading)).toEqual([
+    'Key points',
+    'Know how to use alcohol-based hand sanitizer (ABHS)',
+    'Know the safety risks of refilling or \u201ctopping off\u201d soap',
+  ]);
+  expect(sections[0].text).toBe('Cleaning your hands reduces the spread of germs \u2014 including those resistant to antibiotics.');
+  expect(sections[1].text).toContain('This should take around 20 seconds.');
+  expect(sections[1].text).toContain('frequently miss :');
+  expect(sections[2].text).toContain('a provider\u2019s hands');
+  const all = sections.map((s) => s.text).join(' ');
+  for (const stray of ['For Health Care Providers', 'Keep Reading', 'On This Page', 'Updated:', 'Boyce', 'not a heading']) expect(all).not.toContain(stray);
+});
+
+test('a page that is not the article expected is refused, and one without a date has no version', () => {
+  expect(() => webSections('<html><body><h1>Moved</h1><p>See our new site.</p></body></html>', 'FDA')).toThrow();
+  expect(() => webSections('<html><body><div role="main"><p>No title.</p></div></body></html>', 'CDC')).toThrow();
+  expect(() => webSections('<h1>Site name</h1><div role="main"><p>The title is outside the page\u2019s main part.</p></div>', 'CDC')).toThrow();
+  expect(webSections('<main><h1>Title</h1><div role="main"><div><p>Some text.</p></div><p>More.</p></div></main>', 'CDC')).toEqual({
+    version: null,
+    sections: [{ code: '', heading: 'Title', text: 'Some text. More.' }],
+  });
+});
+
+test('code, hidden text and a site\u2019s own header never pass for the article', () => {
+  const page = `<html><head><script>var a = '</main><div role="main">';</script></head><body>
+<header><h1 class='logo'>U.S. Food and Drug Administration</h1><time datetime="2001-01-01">old news</time></header>
+<main><header><h1>Reporting Serious Problems to FDA</h1></header>
+<div class='col-md-8' role='main'>
+<script>document.write('<div>');</script><noscript>Enable JavaScript.</noscript><style>.a > .b { color: red }</style>
+<p>MedWatch is the program for reporting serious reactions.<a href='#1'><sup>1</sup></a> A dose of 2 mg/m<sup>2</sup> is given.<sup><a href="/notes">2</a></sup></p>
+<a class='btn btn-default' href="/es" title="a > b">Español</a><span class="sr-only">Skip to main content</span><span aria-hidden="true">icon text</span><div hidden>Hidden panel</div>
+<p><a href="#top">Back to Top</a></p>
+</div>
+<aside><ul><li class="node-current-date"><h2>Content current as of:</h2><p><time datetime='2025-09-26T11:37:00Z'>09/26/2025</time></p></li></ul></aside>
+</main></body></html>`;
+  expect(webSections(page, 'FDA')).toEqual({
+    version: 'content current as of 2025-09-26',
+    sections: [
+      {
+        code: '',
+        heading: 'Reporting Serious Problems to FDA',
+        text: 'MedWatch is the program for reporting serious reactions. A dose of 2 mg/m2 is given.',
+      },
+    ],
+  });
+  // A link within the page that is words stays in its sentence, and a name inside another attribute's value is not that attribute.
+  const worded = `<main><h1>Title</h1><div role="main" aria-label="the role of main"><p class="a hidden b" title="show hidden text">See the <a href="#dose">dosing table</a> below.<a href="#fn2">[2]</a> <a href='#top'>Back to top</a></p></div></main>`;
+  expect(webSections(worded, 'CDC').sections).toEqual([{ code: '', heading: 'Title', text: 'See the dosing table below.' }]);
+  // With no date box, an FDA page has no version: another <time> on it is not its date.
+  expect(webSections(page.replace('node-current-date', 'other'), 'FDA').version).toBeNull();
+});
+
 test('a long text is cut at sentences and loses nothing', () => {
   const text = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} ends here.`).join(' ');
   const parts = windows(text, 200);
@@ -86,24 +261,111 @@ test('every source is a primary site, and every label is a drug card’s own lab
   const cardUrls = drugCards.map((c) => c.source.url);
   for (const label of labels) expect(cardUrls).toContain(labelPage(label.setid));
   const hosts = (['medications', 'federal', 'safety', 'orderEntry'] as const).flatMap((d) => docsFor(d).map((doc) => new URL(doc.sourceUrl).host));
-  expect(new Set(hosts)).toEqual(new Set(['dailymed.nlm.nih.gov', 'www.ecfr.gov']));
+  expect(new Set(hosts)).toEqual(new Set(['dailymed.nlm.nih.gov', 'www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
+  for (const page of pages) expect(page.url).toMatch(page.site === 'FDA' ? /^https:\/\/www\.fda\.gov\// : /^https:\/\/www\.cdc\.gov\//);
+});
+
+test('each domain is written from the sources approved for it', () => {
+  const kinds = (domain: Parameters<typeof docsFor>[0]) => new Set(docsFor(domain).map((doc) => new URL(doc.sourceUrl).host));
+  expect(kinds('medications')).toEqual(new Set(['dailymed.nlm.nih.gov']));
+  expect(kinds('federal')).toEqual(new Set(['www.ecfr.gov']));
+  // No label: a label's warnings are adverse effects, which the outline puts under Medications.
+  expect(kinds('safety')).toEqual(new Set(['www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
+  expect(kinds('orderEntry')).toEqual(new Set(['www.ecfr.gov', 'dailymed.nlm.nih.gov']));
+  expect(docsFor('federal').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.agency === 'DEA').map((r) => `21 CFR Part ${r.part}, ${r.name} (DEA)`));
+  expect(docsFor('safety')).toHaveLength(1 + pages.length);
+});
+
+test('a rule’s link names its own chapter, and a part read in part names only its own sections', () => {
+  expect(rulePage({ part: '1306', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-21/chapter-II/part-1306');
+  expect(rulePage({ part: '207', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-21/chapter-I/part-207');
+  for (const rule of rules) {
+    expect(rule.chapter).toBe(rule.agency === 'DEA' ? 'II' : 'I');
+    for (const code of rule.only ?? []) expect(code.startsWith(`${rule.part}.`)).toBe(true);
+  }
+  expect(rules.filter((r) => r.only !== undefined).map((r) => r.part)).toEqual(['207', '210', '211']);
+});
+
+test('an FDA part gives only the sections approved, never the rest of the part', async () => {
+  const fda = rules.filter((r) => r.domain === 'orderEntry');
+  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])) });
+  // Rules and labels take turns, so three rules are read among six documents; the labels are not served here.
+  const { passages, unavailable } = await loadPassages('orderEntry', 2 * fda.length, fetcher, () => 0);
+  expect(unavailable).toBe(fda.length);
+  expect(passages.map((p) => p.sourceUrl)).toEqual(fda.map((r) => rulePage(r)));
+  for (const p of passages) {
+    const rule = fda.find((r) => p.sourceUrl === rulePage(r));
+    expect(p).toMatchObject({ domain: 'orderEntry', sourceTitle: `21 CFR Part ${rule?.part}, ${rule?.name} (FDA)`, sourceVersion: 'eCFR as of 2026-11-27' });
+    expect(rule?.only?.map((code) => `§ ${code} Allowed.`)).toContain(p.heading);
+    expect(p.text).not.toContain('plumbing');
+  }
+  // Whichever stretch is drawn, it is from an approved section.
+  for (const spin of [0.5, 0.99]) {
+    const again = await loadPassages('orderEntry', 40, fetcher, () => spin);
+    expect(again.passages).toHaveLength(fda.length);
+    for (const p of again.passages) expect(p.heading).toMatch(/Allowed\.$/);
+  }
+});
+
+test('a batch of one passage starts with any kind of source, not always a rule', async () => {
+  const fda = rules.filter((r) => r.domain === 'orderEntry');
+  const fetcher = serving({
+    [TITLES_URL]: titles,
+    ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])),
+    ...Object.fromEntries(labels.map((l) => [labelXml(l.setid), splFor(l.brand)])),
+  });
+  const hostOf = async (spin: number) => new URL((await loadPassages('orderEntry', 1, fetcher, () => spin)).passages[0].sourceUrl).host;
+  expect(await hostOf(0)).toBe('www.ecfr.gov');
+  expect(await hostOf(0.99)).toBe('dailymed.nlm.nih.gov');
+});
+
+test('a Patient Safety passage comes from an approved page, read as the article it is', async () => {
+  const fetcher = serving({ [pages[0].url]: tallMan, [pages[4].url]: cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`) });
+  const { passages, unavailable } = await loadPassages('safety', 1 + pages.length, fetcher, () => 0);
+  // The rule and the four pages not served are counted, not replaced.
+  expect(unavailable).toBe(5);
+  expect(passages.map((p) => [p.sourceTitle, p.sourceUrl, p.sourceVersion, p.heading])).toEqual([
+    ['Name Differentiation Project, tall man lettering (FDA)', pages[0].url, 'content current as of 2026-06-12', 'FDA List of Established Drug Names Recommended to Use Tall Man Lettering (TML)'],
+    ['Hand Hygiene for Healthcare Workers (CDC)', pages[4].url, 'page dated 2026-12-04', 'Key points'],
+  ]);
+  expect(fetcher.mock.calls[0][1]).toMatchObject({ headers: { Accept: 'application/xml, application/json, text/html' } });
+});
+
+test('a page that has moved is counted as unavailable, not read from wherever it went', async () => {
+  const moved = (url: string) => {
+    const response = new Response(tallMan);
+    Object.defineProperty(response, 'url', { value: url });
+    return response;
+  };
+  const elsewhere = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => moved('https://www.fda.gov/somewhere-else'));
+  expect(await loadPassages('safety', 7, elsewhere, () => 0)).toEqual({ passages: [], unavailable: 7 });
+  const redirected = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const response = moved(String(input));
+    Object.defineProperty(response, 'redirected', { value: true });
+    return response;
+  });
+  expect((await loadPassages('safety', 7, redirected, () => 0)).passages).toEqual([]);
+  // The same page answering from its own address is read.
+  const inPlace = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => (String(input) === pages[0].url ? moved(pages[0].url) : new Response('gone', { status: 404 })));
+  expect((await loadPassages('safety', 7, inPlace, () => 0)).passages.map((p) => p.sourceUrl)).toEqual([pages[0].url]);
 });
 
 test('a label passage is its own drug\u2019s text, from the sections its domain is written from', async () => {
   const fetcher = serving(Object.fromEntries(labels.map((l) => [labelXml(l.setid), splFor(l.brand)])));
-  const { passages, unavailable } = await loadPassages('orderEntry', 3, fetcher, () => 0);
+  const { passages, unavailable } = await loadPassages('medications', 3, fetcher, () => 0);
   expect(unavailable).toBe(0);
   expect(passages).toHaveLength(3);
   expect(new Set(passages.map((p) => p.sourceUrl)).size).toBe(3);
   for (const p of passages) {
     const label = labels.find((l) => labelPage(l.setid) === p.sourceUrl);
     expect(p).toMatchObject({
-      domain: 'orderEntry',
+      domain: 'medications',
       sourceTitle: `${label?.brand} label, DailyMed`,
       sourceVersion: 'label version 8, 2024-04-15',
-      heading: '2 DOSAGE AND ADMINISTRATION',
+      heading: '1 INDICATIONS AND USAGE',
     });
-    expect(p.text).toContain(`starting dosage of ${label?.brand} is 10 mg to 20 mg once daily`);
+    expect(p.text).toContain(`${label?.brand} is indicated to reduce the risk of myocardial infarction & stroke`);
+    expect(p.text).not.toContain('starting dosage');
   }
   expect(fetcher.mock.calls.map((c) => String(c[0])).sort()).toEqual(passages.map((p) => labelXml(p.sourceUrl.split('setid=')[1])).sort());
   // Every fetch carries a time limit, so a source that hangs is given up on.
@@ -116,12 +378,13 @@ test('a label that states no version has none, not a made-up one', () => {
 });
 
 test('a federal passage is its own part\u2019s text, at the date the eCFR says title 21 is current to, asked for once', async () => {
-  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(rules.map((r) => [ruleXml('2026-11-27', r.part), ecfrFor(r.part)])) });
+  const dea = rules.filter((r) => r.domain === 'federal');
+  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(dea.map((r) => [ruleXml('2026-11-27', r.part), ecfrFor(r.part)])) });
   const { passages, unavailable } = await loadPassages('federal', 4, fetcher, () => 0);
   expect(unavailable).toBe(0);
-  expect(passages.map((p) => p.sourceUrl).sort()).toEqual(rules.map((r) => `https://www.ecfr.gov/current/title-21/chapter-II/part-${r.part}`).sort());
+  expect(passages.map((p) => p.sourceUrl).sort()).toEqual(dea.map((r) => `https://www.ecfr.gov/current/title-21/chapter-II/part-${r.part}`).sort());
   for (const p of passages) {
-    const rule = rules.find((r) => p.sourceUrl.endsWith(r.part));
+    const rule = dea.find((r) => p.sourceUrl.endsWith(r.part));
     expect(p).toMatchObject({
       domain: 'federal',
       sourceTitle: `21 CFR Part ${rule?.part}, ${rule?.name} (DEA)`,
@@ -131,7 +394,7 @@ test('a federal passage is its own part\u2019s text, at the date the eCFR says t
   }
   const asked = fetcher.mock.calls.map((c) => String(c[0]));
   expect(asked.filter((url) => url === TITLES_URL)).toHaveLength(1);
-  expect(asked.sort()).toEqual([TITLES_URL, ...rules.map((r) => ruleXml('2026-11-27', r.part))].sort());
+  expect(asked.sort()).toEqual([TITLES_URL, ...dea.map((r) => ruleXml('2026-11-27', r.part))].sort());
 });
 
 test('a federal passage is not read when the eCFR gives no date for title 21', async () => {

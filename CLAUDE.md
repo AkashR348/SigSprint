@@ -33,8 +33,10 @@ this SDK; read it before touching an Expo or React Native API.
    other import of the SDK outside a test. A failed or refused generation refuses; it never falls
    back to an unchecked question. `model.test.ts` and `generate.test.ts` assert each.
 7. **Every question has one clearly correct answer and a stored source.** A question that cannot be
-   confirmed against a primary source (FDA label, DEA rule, the PTCB outline), or where two answers
-   could be argued, is dropped. Third-party practice questions are never copied or reworded.
+   confirmed against a primary source (FDA label, FDA or DEA rule, the PTCB outline), or where two
+   answers could be argued, is dropped. A bank question on Patient Safety may also cite the FDA and
+   CDC pages listed in `supabase/functions/_shared/sources.ts`, and nothing else from those sites.
+   Third-party practice questions are never copied or reworded.
    A sig code's meaning may instead cite MedlinePlus or the ISMP error-prone abbreviation list, and
    how a dose is written may cite ISMP; those two are used for nothing else. A sum cites the source
    of the fact it uses.
@@ -83,32 +85,32 @@ this SDK; read it before touching an Expo or React Native API.
     `docs/study-plan.md`.
 
 13. **A bank question is written from a source the server fetched, is worth asking, and starts
-    unpublished.** The generate function reads a label from DailyMed or a rule from the eCFR
-    itself, and the writer sees only that passage, with what the PTCB's outline lists under its
-    domain. A draft is stored only if its quote is in the passage word for word; it has four
-    distinct choices of like length, none a catch-all, with an answer that is not the longest by
-    more than two letters, and a stem that does not ask for the wrong one; a model call judges it
-    useful to a technician student in its domain; another, not shown the answer, picks the same
-    choice from the passage alone; another finds the quote and explanation borne out; and another
-    finds no question held from the same source that tests the same fact. Every stored question
-    is `pending`; the app's key can read only `published` rows, and no code publishes. A batch is
-    always closed with the tokens it spent, even when it fails, and starts no new call past its
-    time budget. `check.test.ts`,
-    `generate.test.ts`, `model.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
-    assert each; `supabase/tests/run.sh` applies the migrations to an empty database in CI and
-    tries the database rules as the app's key would, and only a pilot read by a person checks the
-    model's judgement. The rest is in `docs/question-bank.md`.
+    unpublished.** The generate function reads a label from DailyMed, a rule from the eCFR or a
+    listed FDA or CDC page itself, and the writer sees only that passage, with what the PTCB's
+    outline lists under its domain. A draft is stored only if its quote is in the passage word for
+    word; it has four distinct choices of like length, none a catch-all, with an answer that is
+    not the longest by more than two letters, and a stem that does not ask for the wrong one; a
+    model call judges it useful to a technician student in its domain; another, not shown the
+    answer, picks the same choice from the passage alone; another finds the quote and explanation
+    borne out; and another finds no question held from the same source that tests the same fact.
+    Every stored question is `pending`; the app's key can read only `published` rows, and no code
+    publishes. A batch is always closed with the tokens it spent, even when it fails, and starts
+    no new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,
+    `sources.test.ts`, `store.test.ts` and `handler.test.ts` assert each; `supabase/tests/run.sh`
+    applies the migrations to an empty database in CI and tries the database rules as the app's
+    key would, and only a pilot read by a person checks the model's judgement. The rest is in
+    `docs/question-bank.md`.
 
 14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
     It is read and written only through `src/lib/bankStore.ts`; lint (`no-restricted-imports`)
     fails an import of the storage package anywhere but the two stores, outside a test. The app
     carries only the publishable key (`src/lib/bankConfig.ts`); `bankConfig.test.ts` fails any
     other kind. A downloaded row is shown only if `toQuestion` accepts it, with a source on
-    DailyMed or the eCFR, and only if no shipped question has its stem. One finished check a day:
-    a small request asks whether the bank changed, and only then is the whole set downloaded and
-    replaced. A failed check keeps what was there and is shown as failed, never as checked, and a
-    copy with a part missing is not called checked. A practice test starts and is drawn only once
-    the copy is read. `bankFetch.test.ts`, `bankStore.test.ts`, `bankPool.test.ts`,
+    DailyMed, the eCFR, www.fda.gov or www.cdc.gov, and only if no shipped question has its stem.
+    One finished check a day: a small request asks whether the bank changed, and only then is the
+    whole set downloaded and replaced. A failed check keeps what was there and is shown as failed,
+    never as checked, and a copy with a part missing is not called checked. A practice test starts
+    and is drawn only once the copy is read. `bankFetch.test.ts`, `bankStore.test.ts`, `bankPool.test.ts`,
     `bankText.test.ts`, `PracticeSetupScreen.test.tsx` and `PracticeRunScreen.test.tsx` assert
     each. The rest is in `docs/question-bank.md`.
 

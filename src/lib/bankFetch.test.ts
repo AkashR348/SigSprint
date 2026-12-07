@@ -51,6 +51,8 @@ test.each([
   ['a source title far too long to be one', { source_title: 'a'.repeat(301) }],
   ['a source that is not https', { source_url: 'http://www.ecfr.gov/current/title-21' }],
   ['a source on another site', { source_url: 'https://example.com/part-1305' }],
+  ['a source on a government site the bank is not written from', { source_url: 'https://www.nih.gov/health' }],
+  ['a source on another part of an approved site', { source_url: 'https://tools.cdc.gov/page' }],
   ['a source that only starts like a primary site', { source_url: 'https://www.ecfr.gov.example.com/part-1305' }],
   ['a source with a login in front of the site', { source_url: 'https://www.ecfr.gov@example.com/part-1305' }],
   ['a source address far too long to be one', { source_url: `https://www.ecfr.gov/${'a'.repeat(500)}` }],
@@ -174,4 +176,13 @@ test("a stem's key is its letters and digits, as the bank's own duplicate check 
   expect(stemKey('How long: 2 years?')).toBe('howlong2years');
   // The Kelvin sign lowercases to k; the server strips it first, so it must not count as a letter here either.
   expect(stemKey('300 \u212A')).toBe('300');
+});
+
+test.each([
+  'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=08098cb2-c048-4640-f387-6beec4a38936',
+  'https://www.ecfr.gov/current/title-21/chapter-I/part-207',
+  'https://www.fda.gov/drugs/medication-errors-related-cder-regulated-drug-products/fda-name-differentiation-project',
+  'https://www.cdc.gov/clean-hands/hcp/clinical-safety/index.html',
+])('a source on a site the bank is written from is kept: %s', (source_url) => {
+  expect(toQuestion(bankRow(1, { source_url }))?.source.url).toBe(source_url);
 });

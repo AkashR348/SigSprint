@@ -15,7 +15,7 @@ const MAX_PAGES = 20;
 const TIMEOUT_MS = 20000;
 const COLUMNS = 'id,domain,stem,choices,answer,explanation,source_title,source_url';
 // The only sites the server writes questions from (rule 13).
-const SOURCE_HOSTS = ['dailymed.nlm.nih.gov', 'www.ecfr.gov'];
+const SOURCE_HOSTS = ['dailymed.nlm.nih.gov', 'www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 // The bank's own limits on a stem and an explanation, and generous ones where it sets none.
