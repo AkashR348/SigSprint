@@ -1,7 +1,7 @@
 import { addUsage, bankDomains, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
 import { checkDraft, shuffleChoices, stemKey } from './check.ts';
 import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
-import type { Loaded } from './sources.ts';
+import type { Failed, Loaded } from './sources.ts';
 import type { BatchTotals, Dropped, Store } from './store.ts';
 import { amount, checkSum, sameNumber } from './sum.ts';
 
@@ -56,7 +56,9 @@ export type Deps = {
 };
 
 export type BatchReport =
-  | ({ ran: true; batchId: string; status: 'done' | 'failed' } & BatchTotals)
+  // `unavailable`: each source that gave no passage, and why. `sums`: the working code checked for each
+  // calculation kept, for the person who reads the lot. Neither is stored.
+  | ({ ran: true; batchId: string; status: 'done' | 'failed'; unavailable: Failed[]; sums?: { stem: string; sum: string }[] } & BatchTotals)
   | { ran: false; why: 'cap'; live: number }
   | { ran: false; why: 'dailyLimit'; today: number }
   | { ran: false; why: 'alreadyRun'; batchId: string };
@@ -85,6 +87,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   const stopAt = deps.now().getTime() + deps.budgetMs;
   const late = () => deps.now().getTime() >= stopAt;
   const taken = new Set<string>();
+  const worked: { stem: string; sum: string }[] = [];
+  let failed: Failed[] = [];
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
   // What the bank holds from each source, read once and added to as this batch keeps questions.
@@ -124,6 +128,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       const solved = spend(await deps.solve(passage, question.stem));
       if (!solved.ok) return drop(solved.reason === 'refused' ? 'solverRefused' : 'solverFailed');
       if (solved.value === null) return drop('solverUnclear');
+      // `checkSum` passed, so the answer is an amount.
       if (!sameNumber(solved.value, amount(question.choices[question.answer])!.value)) return drop('solverDisagreed');
     } else {
       const verdict = spend(await deps.check(passage, { stem: question.stem, choices: question.choices }));
@@ -160,6 +165,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       taken.add(key);
       if (await deps.store.addQuestion(batchId, passage, question)) {
         totals.kept += 1;
+        if (sums) worked.push({ stem: question.stem, sum: question.sum ?? '' });
         known.push({ stem: question.stem, answer: question.choices[question.answer] });
       } else release('duplicate');
     });
@@ -167,7 +173,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
 
   let status: 'done' | 'failed' = 'failed';
   try {
-    const { passages, unavailable } = await deps.loadPassages(request.domain, request.passages, sums);
+    const { passages, unavailable, failed: gone } = await deps.loadPassages(request.domain, request.passages, sums);
+    failed = gone;
     totals.passages = passages.length;
     totals.sourcesUnavailable = unavailable;
     const settled = await Promise.allSettled(
@@ -188,5 +195,5 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     // Tokens were spent whether or not the batch got to its end, so the record is always closed.
     await deps.store.finishBatch(batchId, status, totals);
   }
-  return { ran: true, batchId, status, ...totals };
+  return { ran: true, batchId, status, ...totals, unavailable: failed, ...(sums ? { sums: worked } : {}) };
 }

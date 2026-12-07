@@ -67,7 +67,8 @@ the function's time limit. For each passage:
 "Unclear", a different choice, a "no", a verdict other than useful, a "same", a refusal or a failed
 call each drop the question, under its own name in the batch's `dropped` count. A stem the bank or
 the batch already holds is dropped as a duplicate. A source that cannot be fetched is counted in
-the batch and nothing replaces it. A kept question now costs up to five model calls, not three.
+the batch and nothing replaces it; the call's answer names each under `unavailable` with what
+went wrong, which is not stored. A kept question now costs up to five model calls, not three.
 
 Three limits, each checked before anything is spent or stored:
 
@@ -95,19 +96,28 @@ differences:
 - The writer sets out a made-up prescription that takes at least one figure from the label, and
   returns its arithmetic as a `sum`, such as `20 * 15 / (24 / 8)`, with the quote that holds the
   label's figure.
-- Code works the sum itself (`sum.ts`; nothing is run as code) and drops the draft unless every
-  number in it is one the stem gives, at least one of them is in the quote, each choice is one
-  number in the same unit, and the sum comes to the marked answer exactly: `sumShape`,
-  `sumNumbers`, `sumChoices`, `sumAnswer`. The only numbers a sum may use that the stem does not
-  give are 1000, 100, 60, 24 and 7: metric prefixes, percent, and minutes, hours and days. A
-  teaspoon, an ounce or a pound is never converted, because no source the bank may cite gives
-  the figure the exam uses. Numbers in words count up to twelve ("twice" is 2).
+- Code works the sum itself (`sum.ts`; nothing is run as code) and drops the draft unless:
+  - every number in it is one the stem gives (`sumNumbers`). The only others allowed are 1000,
+    100, 60, 24 and 7: metric prefixes, percent, and minutes, hours and days. A teaspoon, an
+    ounce or a pound is never converted, because no source the bank may cite gives the figure
+    the exam uses. Numbers in words count up to twelve ("twice" is 2);
+  - the stem states a figure from the quote with the same number and the same unit, and the sum
+    uses it (`sumFigure`). Where the quote holds a dose, the figure must be a dose: a shared
+    "every 8 hours" does not carry a stem that states another dose. One of the five numbers
+    above is never the figure;
+  - no trailing zero ("5.0 mg") and no point without a digit before it (".5 mL") is shown in the
+    stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;
+  - each choice is one number with a unit, the same unit for all four, to at most two decimal
+    places (`sumChoices`);
+  - the sum comes to the marked answer exactly, with no rounding (`sumAnswer`).
 - In place of step 5, the checker model is shown the passage and the stem with no choices, and
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
   would hide a wrong method.
 
-The sum is checked and then left behind: the bank stores the question, its explanation and its
-quote, as for any other. What code cannot check is whether the made-up prescription is a sensible
+The sum is checked and not stored: the bank holds the question, its explanation and its quote,
+as for any other. The call's answer lists each kept question's stem with its sum under `sums`, so
+the person who reads the lot can set the working beside the explanation; a batch whose answer
+has no `sums` was not a calculation batch. What code cannot check is whether the made-up prescription is a sensible
 one and states the label's figure as the label does; the support check is asked that, and the
 person who reads the lot before it goes live checks it again.
 

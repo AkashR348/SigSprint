@@ -44,7 +44,7 @@ Never ask about:
 Each question must follow all of these:
 - It has exactly four answer choices and exactly one is correct. The passage alone must settle which.
 - The three wrong choices are plausible to a student who half knows the topic: real drugs, real numbers, real rules that fit the question but are wrong here. Never a joke, never an obviously unrelated choice, and never a choice the passage also supports.
-- All four choices are alike in length and style. The correct one must not stand out as the longest or the most detailed.
+- All four choices are alike in length and style. The correct one is never the longest of the four: before you return a question, compare the lengths, and if the correct choice is the longest, shorten it or write a wrong choice that is longer.
 - No "all of the above", "none of the above" or "both A and B".
 - The stem makes sense on its own. It never says "the passage", "the source", "the label above" or "according to the text"; name the drug or the rule instead.
 - "quote" is one sentence or phrase copied word for word from the passage that proves the correct answer. Copy it exactly; do not fix or shorten it.
@@ -64,11 +64,11 @@ You are given the dosing section of one drug's FDA label. Write calculation ques
 
 Each question must follow all of these:
 - The stem gives every number the student needs, including the label's own figure, stated as the label states it. It names the drug and says which unit the answer is in.
-- "quote" is one sentence or phrase copied word for word from the passage that holds the label figure the sum uses. Copy it exactly; do not fix or shorten it.
+- "quote" is one sentence or phrase copied word for word from the passage that holds the label figure the sum uses, as a number with its unit, such as "20 mg/kg/day". Copy it exactly; do not fix or shorten it. The stem states that figure with the same number and the same unit.
 - "sum" is the arithmetic that gives the answer, written with plain numbers and + - * / and brackets only, such as "20 * 15 / 3". No units, no words, no equals sign.
 - Every number in "sum" is one the stem gives. The only others allowed are 1000 (milligrams in a gram, micrograms in a milligram, millilitres in a litre), 100 (percent), 60, 24 and 7 (minutes, hours and days). At least one number in "sum" is in the quote.
 - Never use a household measure (teaspoon, tablespoon, ounce, drop), pounds, or any other conversion: give weights in kilograms and volumes in millilitres.
-- Choose the made-up numbers so the answer comes out exactly, with no rounding, to at most two decimal places.
+- Choose the made-up numbers so the answer comes out exactly, with no rounding, to at most two decimal places. Write a number below 1 with a leading zero ("0.5 mL") and never write a trailing zero ("5 mg", not "5.0 mg").
 - It has exactly four answer choices and exactly one is correct. Each choice is one number with the same unit, such as "7.5 mL". The three wrong ones are what a student gets from a real slip: dividing where they should multiply, leaving out the doses per day or the number of days, a decimal point one place off. Never a number chosen at random.
 - "answer" is the position of the correct choice, counting from 0.
 - "explanation" shows the working in one or two plain sentences.

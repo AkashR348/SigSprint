@@ -338,7 +338,11 @@ test('a page that has moved is counted as unavailable, not read from wherever it
     return response;
   };
   const elsewhere = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => moved('https://www.fda.gov/somewhere-else'));
-  expect(await loadPassages('safety', 7, elsewhere, () => 0)).toEqual({ passages: [], unavailable: 7 });
+  const gone = await loadPassages('safety', 7, elsewhere, () => 0);
+  expect(gone).toMatchObject({ passages: [], unavailable: 7 });
+  // Each is named with its reason, so a person can tell a moved page from a rule with no date.
+  expect(gone.failed).toHaveLength(7);
+  expect(gone.failed).toContainEqual({ source: `${pages[0].name} (${pages[0].site})`, why: `${pages[0].url} has moved` });
   const redirected = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const response = moved(String(input));
     Object.defineProperty(response, 'redirected', { value: true });
@@ -408,7 +412,9 @@ test('a federal passage is its own part\u2019s text, at the date the eCFR says t
 
 test('a federal passage is not read when the eCFR gives no date for title 21', async () => {
   const fetcher = serving({ [TITLES_URL]: JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }] }) });
-  expect(await loadPassages('federal', 2, fetcher, () => 0)).toEqual({ passages: [], unavailable: 2 });
+  const { passages, unavailable, failed } = await loadPassages('federal', 2, fetcher, () => 0);
+  expect({ passages, unavailable }).toEqual({ passages: [], unavailable: 2 });
+  expect(failed.map((f) => f.why)).toEqual(['eCFR gave no date for title 21', 'eCFR gave no date for title 21']);
 });
 
 test('a source that cannot be read is counted and not replaced', async () => {

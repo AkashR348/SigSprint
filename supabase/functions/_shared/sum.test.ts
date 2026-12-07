@@ -1,5 +1,5 @@
 import type { Draft } from './bank.ts';
-import { amount, checkSum, evaluate, numbersIn, sameNumber, SUM_CONSTANTS } from './sum.ts';
+import { amount, checkSum, evaluate, figuresIn, numbersIn, sameNumber, SUM_CONSTANTS } from './sum.ts';
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   stem: 'Amoxicillin is dosed at 20 mg/kg/day in divided doses every 8 hours. How many mg is each dose for a child who weighs 15 kg?',
@@ -64,14 +64,68 @@ test('a number the stem does not give is not allowed, whatever the quote holds',
   expect(SUM_CONSTANTS).toEqual([1000, 100, 60, 24, 7]);
 });
 
+test('a figure is a number and its unit', () => {
+  expect(figuresIn('20 mg/kg/day in divided doses every 8 hours')).toEqual([{ value: 20, unit: 'mg/kg/day' }, { value: 8, unit: 'hour' }]);
+  expect(figuresIn('250 mg/5 mL, 2 tablets, 0.5%, 1,000 mcg and 3 mLs')).toEqual([
+    { value: 250, unit: 'mg' },
+    { value: 5, unit: 'ml' },
+    { value: 2, unit: 'tablet' },
+    { value: 0.5, unit: '%' },
+    { value: 1000, unit: 'mcg' },
+    { value: 3, unit: 'ml' },
+  ]);
+  expect(figuresIn('twice daily')).toEqual([]);
+});
+
 test('a sum that uses nothing from the label is dropped', () => {
-  expect(checkSum(draft({ quote: 'Amoxicillin may be given without regard to meals and is stable in gastric acid.' }))).toBe('sumNumbers');
+  expect(checkSum(draft({ quote: 'Amoxicillin may be given without regard to meals and is stable in gastric acid.' }))).toBe('sumFigure');
+});
+
+test('the stem must state the label\u2019s dose as the quote does; a shared "every 8 hours" does not carry another dose', () => {
+  const other = { stem: draft().stem.replace('20 mg/kg/day', '25 mg/kg/day'), sum: '25 * 15 / (24 / 8)', choices: ['125 mg', '375 mg', '46.88 mg', '1,125 mg'] };
+  expect(checkSum(draft(other))).toBe('sumFigure');
+  // The same number under another unit is another figure.
+  expect(checkSum(draft({ stem: draft().stem.replace('20 mg/kg/day', '20 mg/kg/dose') }))).toBe('sumFigure');
+  // A quote with only a time in it has nothing else to carry, so the time is its figure.
+  const course = draft({
+    stem: 'Cephalexin is taken as 2 capsules a day for 10 days. How many capsules are dispensed?',
+    quote: 'treatment should be continued for 10 days in streptococcal infections',
+    sum: '2 * 10',
+    choices: ['20 capsules', '5 capsules', '12 capsules', '200 capsules'],
+    explanation: '2 capsules a day for 10 days is 20 capsules.',
+  });
+  expect(checkSum(course)).toBeNull();
+});
+
+test('a constant is never the label\u2019s figure', () => {
+  const daily = draft({
+    stem: 'Acetaminophen must not exceed 4 grams in 24 hours. A patient takes 500 mg every 6 hours. How many mg is that in a day?',
+    quote: 'do not exceed 4 grams in 24 hours',
+    sum: '500 * (24 / 6)',
+    choices: ['2,000 mg', '3,000 mg', '125 mg', '12,000 mg'],
+    explanation: 'Every 6 hours is 4 doses, and 4 times 500 mg is 2,000 mg.',
+  });
+  expect(checkSum(daily)).toBe('sumFigure');
+});
+
+test('a trailing zero or a point with no digit before it is refused wherever it is shown', () => {
+  expect(checkSum(draft({ choices: ['100.0 mg', '300 mg', '37.5 mg', '900 mg'] }))).toBe('sumWriting');
+  expect(checkSum(draft({ choices: ['100 mg', '300 mg', '37.50 mg', '900 mg'] }))).toBe('sumWriting');
+  expect(checkSum(draft({ choices: ['100 mg', '300 mg', '.5 mg', '900 mg'] }))).toBe('sumWriting');
+  expect(checkSum(draft({ stem: draft().stem.replace('15 kg', '15.0 kg') }))).toBe('sumWriting');
+  expect(checkSum(draft({ explanation: 'Each dose is 100.0 mg.' }))).toBe('sumWriting');
+  // A zero inside a number, or before the point, is not a trailing zero.
+  expect(checkSum(draft({ choices: ['100 mg', '300 mg', '0.05 mg', '10.5 mg'] }))).toBeNull();
 });
 
 test('choices must each be one number with one unit, all different', () => {
   expect(checkSum(draft({ choices: ['100 mg', '300 mg', '37.5 mL', '900 mg'] }))).toBe('sumChoices');
   expect(checkSum(draft({ choices: ['100 mg', '300 mg', 'It depends', '900 mg'] }))).toBe('sumChoices');
-  expect(checkSum(draft({ choices: ['100 mg', '100.0 mg', '37.5 mg', '900 mg'] }))).toBe('sumChoices');
+  expect(checkSum(draft({ choices: ['100 mg', '0.1 g', '37.5 mg', '900 mg'] }))).toBe('sumChoices');
+  expect(checkSum(draft({ choices: ['100 mg', '300 mg', '100 mg.', '900 mg'] }))).toBe('sumChoices');
+  // A bare number has no unit, and three decimal places is more than a syringe or a balance reads.
+  expect(checkSum(draft({ choices: ['100', '300', '37.5', '900'] }))).toBe('sumChoices');
+  expect(checkSum(draft({ choices: ['100 mg', '300 mg', '0.375 mg', '900 mg'] }))).toBe('sumChoices');
 });
 
 test('an answer the sum does not come to exactly is dropped', () => {

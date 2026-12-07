@@ -427,7 +427,9 @@ function pick<T>(items: readonly T[], random: () => number): T {
   return items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 }
 
-export type Loaded = { passages: Passage[]; unavailable: number };
+// A source that gave no passage: its title and what went wrong. An address or a status, never a key.
+export type Failed = { source: string; why: string };
+export type Loaded = { passages: Passage[]; unavailable: number; failed: Failed[] };
 
 /** Up to `count` passages for a domain, each from a different document. A source that fails is counted, not replaced. */
 export async function loadPassages(
@@ -464,7 +466,7 @@ export async function loadPassages(
     if (group.length > 0) chosen.push(...group.splice(Math.min(group.length - 1, Math.floor(random() * group.length)), 1));
   }
   const loaded = await Promise.all(
-    chosen.map(async (doc): Promise<Passage | null> => {
+    chosen.map(async (doc): Promise<Passage | Failed> => {
       try {
         const { version, sections } = await doc.load(get);
         const stretches = sections.flatMap((section) =>
@@ -472,13 +474,14 @@ export async function loadPassages(
             .filter((text) => text.length >= MIN_PASSAGE_CHARS)
             .map((text) => ({ heading: section.heading, text })),
         );
-        if (stretches.length === 0) return null;
+        if (stretches.length === 0) return { source: doc.sourceTitle, why: `no stretch of ${MIN_PASSAGE_CHARS} characters in ${sections.length} sections` };
         return { domain, sourceTitle: doc.sourceTitle, sourceUrl: doc.sourceUrl, sourceVersion: version, ...pick(stretches, random) };
-      } catch {
-        return null;
+      } catch (error) {
+        return { source: doc.sourceTitle, why: error instanceof Error ? error.message.slice(0, 200) : 'unknown' };
       }
     }),
   );
-  const passages = loaded.filter((p): p is Passage => p !== null);
-  return { passages, unavailable: chosen.length - passages.length };
+  const passages = loaded.filter((p): p is Passage => 'text' in p);
+  const failed = loaded.filter((p): p is Failed => 'why' in p);
+  return { passages, unavailable: failed.length, failed };
 }

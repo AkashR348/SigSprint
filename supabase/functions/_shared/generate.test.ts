@@ -46,7 +46,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     dailyBatches: 40,
     budgetMs: 90_000,
     store,
-    loadPassages: jest.fn(async (_d: BankDomain, count: number) => ({ passages: Array.from({ length: count }, (_, i) => passage(i)), unavailable: 0 })),
+    loadPassages: jest.fn(async (_d: BankDomain, count: number) => ({ passages: Array.from({ length: count }, (_, i) => passage(i)), unavailable: 0, failed: [] })),
     write: jest.fn(async (p: Passage) => ok([draft(`Question about ${p.sourceUrl}, what is the refill limit?`)])),
     // Agrees with wherever the shuffle put the right choice.
     check: jest.fn(async (_p: Passage, q: Pick<Draft, 'stem' | 'choices'>) => ok<number | null>(q.choices.indexOf('No refills'))),
@@ -91,7 +91,7 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   // Four calls a passage: writer, usefulness, checker, support.
   const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
   expect(finished).toEqual([{ status: 'done', ...totals }]);
-  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals });
+  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [] });
 });
 
 test.each([
@@ -310,9 +310,12 @@ test('something that is not a question is dropped, not thrown on', async () => {
 });
 
 test('sources that could not be read are reported', async () => {
-  const { deps, finished } = setup({ loadPassages: jest.fn(async () => ({ passages: [passage(0)], unavailable: 1 })) });
-  await runBatch(deps, request);
+  const { deps, finished } = setup({ loadPassages: jest.fn(async () => ({ passages: [passage(0)], unavailable: 1, failed: [{ source: '21 CFR Part 1305', why: 'answered 503' }] })) });
+  const report = await runBatch(deps, request);
   expect(finished[0]).toMatchObject({ passages: 1, sourcesUnavailable: 1, kept: 1 });
+  // Which source and why reaches the caller, so a person can tell a moved page from an empty one.
+  expect(report).toMatchObject({ unavailable: [{ source: '21 CFR Part 1305', why: 'answered 503' }] });
+  expect(report).not.toHaveProperty('sums');
 });
 
 test('a draft the checker drops does not block a sound one with the same stem', async () => {
@@ -402,7 +405,7 @@ const sum = (over: Partial<Draft> = {}): Draft => ({
 });
 const sums = (drafts: Draft[], over: Partial<Deps> = {}) =>
   setup({
-    loadPassages: jest.fn(async () => ({ passages: [dosing], unavailable: 0 })),
+    loadPassages: jest.fn(async () => ({ passages: [dosing], unavailable: 0, failed: [] })),
     write: jest.fn(async () => ok(drafts)),
     ...over,
   });
@@ -410,7 +413,9 @@ const sumRequest = { domain: 'orderEntry', passages: 1, perPassage: 1, sums: tru
 
 test('a calculation is asked of the dosing passages, solved without its choices, and stored when the solver agrees', async () => {
   const { deps, added, finished } = sums([sum()]);
-  await runBatch(deps, sumRequest);
+  const report = await runBatch(deps, sumRequest);
+  // The working code checked goes back to the caller, for the person who reads the lot.
+  expect(report).toMatchObject({ sums: [{ stem: sum().stem, sum: '20 * 15 / (24 / 8)' }] });
 
   expect(deps.loadPassages).toHaveBeenCalledWith('orderEntry', 1, true);
   expect(deps.write).toHaveBeenCalledWith(dosing, 1, true);
@@ -427,6 +432,8 @@ test('a calculation is asked of the dosing passages, solved without its choices,
 test.each([
   ['a sum that does not come to the answer', sum({ answer: 1 }), 'sumAnswer'],
   ['a number the stem never gives', sum({ sum: '20 * 15 / 3' }), 'sumNumbers'],
+  ['a dose the label does not state', sum({ stem: sum().stem.replace('20 mg/kg/day', '25 mg/kg/day'), sum: '25 * 15 / (24 / 8)', choices: ['125 mg', '375 mg', '46.88 mg', '1,125 mg'] }), 'sumFigure'],
+  ['a trailing zero', sum({ choices: ['100 mg', '300 mg', '37.50 mg', '900 mg'] }), 'sumWriting'],
   ['a choice that is not an amount', sum({ choices: ['100 mg', '300 mg', 'It depends', '900 mg'] }), 'sumChoices'],
   ['no sum at all', sum({ sum: undefined }), 'sumShape'],
   ['a quote that is not on the label', sum({ quote: 'the recommended dose is 20 mg/kg/day in divided doses every 12 hours' }), 'quote'],
