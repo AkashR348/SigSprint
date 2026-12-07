@@ -274,12 +274,17 @@ test('the rewording is sent the passage, the choices in order and which is corre
   expect(sent.messages).toEqual([
     {
       role: 'user',
-      content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${long.stem}\nA. No refills are allowed at all\nB. One refill\nC. Five refills\nD. Two refills\nCorrect: A`,
+      content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${long.stem}\nA. No refills are allowed at all\nB. One refill\nC. Five refills\nD. Two refills\nCorrect: A\nExplanation: ${long.explanation}`,
     },
   ]);
   expect(sent.system).toContain('the correct one is not the longest');
   expect(sent.system).toContain('never write one the passage also supports');
   expect(sent.system).toContain('stays what it was');
+  // The limits the code holds the answer to, and the explanation the reworded choices must still fit.
+  expect(sent.system).toContain('at most 2 longer than the longest wrong choice');
+  expect(sent.system).toContain('more than 2.5 times the shortest and more than 25 longer');
+  expect(sent.system).toContain('First shorten the correct choice');
+  expect(sent.system).toContain('Where it names or quotes a choice, keep those words in that choice');
   expect(sent.output_config?.format?.schema).toMatchObject({ required: ['choices'] });
 });
 
@@ -288,6 +293,15 @@ test('reworded choices that come back with their letters lose them, and anything
   expect(await reworded({ choices: ['A. No refills', 'B. One refill', 'C. Five refills', 'D. Two refills'] })).toMatchObject({
     ok: true,
     value: ['No refills', 'One refill', 'Five refills', 'Two refills'],
+  });
+  for (const [a, b, c, d] of [['A) ', 'B) ', 'C) ', 'D) '], ['(A) ', '(B) ', '(C) ', '(D) '], ['A: ', 'B: ', 'C: ', 'D: '], ['A.', 'B.', 'C.', 'D.']]) {
+    expect(await reworded({ choices: [`${a}No refills`, `${b}One refill`, `${c}Five refills`, `${d}Two refills`] })).toMatchObject({
+      value: ['No refills', 'One refill', 'Five refills', 'Two refills'],
+    });
+  }
+  // Letters out of order are not this call's labels.
+  expect(await reworded({ choices: ['B. No refills', 'A. One refill', 'C. Five refills', 'D. Two refills'] })).toMatchObject({
+    value: ['B. No refills', 'A. One refill', 'C. Five refills', 'D. Two refills'],
   });
   // One choice that happens to open with its letter is left as written.
   expect(await reworded({ choices: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] })).toMatchObject({ ok: true, value: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] });

@@ -43,11 +43,13 @@ the function's time limit. For each passage:
    by more than two letters, or that has one choice far longer than another (`check.ts`).
    For those last two alone, the writer model is first sent the draft's four choices once, with
    the passage and which is correct, and returns them in the same order with their lengths evened
-   (`rewordChoices`). The stem, quote, explanation and answer are not its to change, the new
+   (`rewordChoices`). It is shown the explanation too, and told to keep any words the explanation
+   names a choice by. The stem, quote, explanation and answer are not its to change, the new
    choices go through every check in this step and every step below, and a draft that is still
    uneven, or whose rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A
    calculation's choices are amounts and are never reworded. The call's answer counts the drafts
-   sent back and those that then passed under `reworded`; it is not stored.
+   sent back and those that then passed under `reworded`, and lists the stems kept with reworded
+   choices, so the person who reads the lot reads those first; it is not stored.
 4. The choices are shuffled. The checker model judges whether the question is worth a technician
    student's time in that domain, without the passage, and names why if not: `trivia`,
    `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because

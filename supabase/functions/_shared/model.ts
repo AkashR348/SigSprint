@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 
+import { LONGEST_BY, UNEVEN_LETTERS, UNEVEN_TIMES } from './check.ts';
 import { domainAsks, domainNames, noUsage, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
 
 // Rule 6: this is the only module that calls a model. Provider and models are settings.
@@ -88,10 +89,12 @@ Work it from the numbers the question gives and the passage alone, in the unit t
 
 const REWORD_SYSTEM = `You mend the answer choices of a multiple-choice question whose lengths give its answer away.
 
-You are given the passage the question was written from, the question, its four choices in order, and which one is correct. Return the four choices in the same order, with the same one correct, reworded so that all four are alike in length and style and the correct one is not the longest.
+You are given the passage the question was written from, the question, its four choices in order, which one is correct, and the explanation stored with it. Return the four choices in the same order, with the same one correct, reworded so that all four are alike in length and style and the correct one is not the longest.
 
-- Shorten the correct choice where it can lose words and still say exactly what it said. It must stay the one choice the passage supports.
-- Otherwise lengthen wrong choices with detail of the kind the correct one carries. Each stays wrong by the passage and plausible to a student who half knows the topic; never write one the passage also supports.
+- The limits are counted in characters: the correct choice may be at most ${LONGEST_BY} longer than the longest wrong choice, and the longest choice may not be both more than ${UNEVEN_TIMES} times the shortest and more than ${UNEVEN_LETTERS} longer than it. Count before you answer.
+- First shorten the correct choice: cut every word it can lose and still say exactly what it said. It must stay the one choice the passage supports.
+- Only if that is not enough, lengthen wrong choices with detail of the kind the correct one carries. Each stays wrong by the passage and plausible to a student who half knows the topic; never write one the passage also supports.
+- The explanation is not yours to change and is kept as it stands. Where it names or quotes a choice, keep those words in that choice, so the explanation still reads true.
 - A number, a drug, a time or a rule a choice names stays what it was. Never pad with empty words.
 - No "all of the above", "none of the above" or "both A and B", and never name a choice by its letter or its place.
 - Give each choice as its text alone, without its letter.
@@ -259,14 +262,14 @@ export async function rewordChoices(
   client: ModelClient,
   settings: ModelSettings,
   passage: Passage,
-  draft: Pick<Draft, 'stem' | 'choices' | 'answer'>,
+  draft: Pick<Draft, 'stem' | 'choices' | 'answer' | 'explanation'>,
 ): Promise<ModelResult<string[]>> {
   const choices = draft.choices.map((choice, i) => `${LETTERS[i]}. ${choice}`).join('\n');
   const result = await ask(client, {
     model: settings.writerModel,
     effort: settings.effort,
     system: REWORD_SYSTEM,
-    user: `${sourceBlock(passage)}\n\nQuestion: ${draft.stem}\n${choices}\nCorrect: ${LETTERS[draft.answer]}`,
+    user: `${sourceBlock(passage)}\n\nQuestion: ${draft.stem}\n${choices}\nCorrect: ${LETTERS[draft.answer]}\nExplanation: ${draft.explanation}`,
     schema: choicesSchema,
     maxTokens: CHECK_TOKENS,
   });
@@ -276,8 +279,9 @@ export async function rewordChoices(
     return { ok: false, reason: 'unreadable', usage: result.usage };
   }
   // The letters were this call's own labels: sent back on all four, they are not part of a choice.
-  const lettered = reworded.every((c, i) => c.startsWith(`${LETTERS[i]}. `));
-  return { ok: true, value: lettered ? reworded.map((c) => c.slice(3)) : reworded, usage: result.usage };
+  const label = (i: number) => new RegExp(`^\\(?${LETTERS[i]}[.):]\\s*`);
+  const lettered = reworded.every((c, i) => label(i).test(c));
+  return { ok: true, value: lettered ? reworded.map((c, i) => c.replace(label(i), '')) : reworded, usage: result.usage };
 }
 
 /** The choice the passage alone supports, or null when the checker cannot name exactly one. */

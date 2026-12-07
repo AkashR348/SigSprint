@@ -4,10 +4,10 @@ export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'negative' | 'quot
 
 const MIN_QUOTE = 20;
 // Mirrors `starterQuestions.test.ts`: the answer may not be the longest choice by more than this.
-const LONGEST_BY = 2;
+export const LONGEST_BY = 2;
 // A choice this many times the shortest, and this many letters longer, stands out whichever it is.
-const UNEVEN_TIMES = 2.5;
-const UNEVEN_LETTERS = 25;
+export const UNEVEN_TIMES = 2.5;
+export const UNEVEN_LETTERS = 25;
 
 const CATCH_ALL = /\b(all|none|both|neither) of (the above|these|those|the (choices|answers|options))\b|\bboth [a-d] and [a-d]\b/i;
 // A stem that asks for the wrong one: right only by what a list leaves out, which no source line proves.

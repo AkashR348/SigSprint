@@ -94,7 +94,7 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   // Four calls a passage: writer, usefulness, checker, support.
   const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
   expect(finished).toEqual([{ status: 'done', ...totals }]);
-  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [], reworded: { tried: 0, passed: 0 } });
+  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [], reworded: { tried: 0, passed: 0, kept: [] } });
 });
 
 test.each([
@@ -496,7 +496,7 @@ test('a draft whose answer is the longest is reworded once, and every check then
   expect((deps.supports as jest.Mock).mock.calls[0][1]).toEqual(kept);
   // Five calls: writer, reword, usefulness, checker, support.
   expect(finished[0]).toMatchObject({ kept: 1, dropped: {}, usage: { inputTokens: 500, outputTokens: 50 } });
-  expect(report).toMatchObject({ reworded: { tried: 1, passed: 1 } });
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 1, kept: [tooLong().stem] } });
 });
 
 test('one choice far longer than another is reworded too', async () => {
@@ -518,7 +518,7 @@ test('a draft still too long after its one rewording is dropped, and is not sent
   expect(deps.useful).not.toHaveBeenCalled();
   expect(added).toEqual([]);
   expect(finished[0].dropped).toEqual({ longest: 1 });
-  expect(report).toMatchObject({ reworded: { tried: 1, passed: 0 } });
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 0, kept: [] } });
 });
 
 test('reworded choices are held to every code check: a catch-all that comes back is dropped', async () => {
@@ -549,14 +549,46 @@ test.each([
 });
 
 test('no rewording starts past the time budget', async () => {
-  // Read for the day's count, for the deadline and before the writer; the fourth read, before the rewording, is late.
-  const times = [0, 0, 0, 100_000].map((ms) => new Date(Date.parse('2026-12-01T21:30:00Z') + ms));
-  let at = 0;
-  const { deps, finished } = setup({ write: jest.fn(async () => ok([tooLong()])), budgetMs: 90_000, now: () => times[Math.min(at++, times.length - 1)] });
+  // The clock passes the budget while the writer works.
+  let ms = 0;
+  const write = jest.fn(async () => {
+    ms = 100_000;
+    return ok([tooLong()]);
+  });
+  const { deps, finished } = setup({ write, budgetMs: 90_000, now: () => new Date(Date.parse('2026-12-01T21:30:00Z') + ms) });
   await runBatch(deps, one);
-  expect(deps.write).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(1);
   expect(deps.reword).not.toHaveBeenCalled();
   expect(finished[0].dropped).toEqual({ outOfTime: 1 });
+});
+
+test('a draft reworded and then dropped by a later check is not listed as kept', async () => {
+  const { deps, added } = setup({ write: jest.fn(async () => ok([tooLong()])), supports: jest.fn(async () => ok(false)) });
+  const report = await runBatch(deps, one);
+  expect(added).toEqual([]);
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 1, kept: [] }, dropped: { unsupported: 1 } });
+});
+
+test('a stem already kept is dropped before its choices are paid for a second time', async () => {
+  // The second passage's draft arrives only once the first, with the same stem, is stored.
+  let stored = () => {};
+  const first = new Promise<void>((resolve) => (stored = resolve));
+  const write = jest.fn(async (p: Passage) => {
+    if (p.sourceUrl === passage(0).sourceUrl) return ok([draft(tooLong().stem)]);
+    await first;
+    return ok([tooLong()]);
+  });
+  const { deps, store, added, finished } = setup({ write });
+  const add = store.addQuestion.getMockImplementation()!;
+  store.addQuestion.mockImplementation(async (...args) => {
+    const kept = await add(...args);
+    stored();
+    return kept;
+  });
+  await runBatch(deps, { ...one, passages: 2 });
+  expect(deps.reword).not.toHaveBeenCalled();
+  expect(added).toHaveLength(1);
+  expect(finished[0].dropped).toEqual({ duplicate: 1 });
 });
 
 test("a calculation's choices are amounts and are never reworded", async () => {

@@ -57,11 +57,12 @@ export type Deps = {
   now(): Date;
 };
 
-export type Reworded = { tried: number; passed: number };
+// `kept`: the stems stored with reworded choices, for the person who reads the lot to read first.
+export type Reworded = { tried: number; passed: number; kept: string[] };
 
 export type BatchReport =
   // `unavailable`: each source that gave no passage, and why. `reworded`: drafts whose choices were sent back
-  // for their lengths, and how many then passed the code checks. `sums`: the working code checked for each
+  // for their lengths, how many then passed the code checks, and which were kept. `sums`: the working code checked for each
   // calculation kept, for the person who reads the lot. None is stored.
   | ({ ran: true; batchId: string; status: 'done' | 'failed'; unavailable: Failed[]; reworded: Reworded; sums?: { stem: string; sum: string }[] } & BatchTotals)
   | { ran: false; why: 'cap'; live: number }
@@ -93,7 +94,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   const late = () => deps.now().getTime() >= stopAt;
   const taken = new Set<string>();
   const worked: { stem: string; sum: string }[] = [];
-  const reworded: Reworded = { tried: 0, passed: 0 };
+  const reworded: Reworded = { tried: 0, passed: 0, kept: [] };
   let failed: Failed[] = [];
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
@@ -122,6 +123,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     // Lengths are the one fault a second try mends without touching the fact. Once only, and never a
     // sum: its choices are amounts. Every check below then reads the reworded choices.
     if (!sums && (fault === 'longest' || fault === 'uneven')) {
+      // `checkDraft` looks at lengths before the stem: a stem already kept must not pay for new choices.
+      if (taken.has(stemKey(draft.stem))) return drop('duplicate');
       if (late()) return drop('outOfTime');
       reworded.tried += 1;
       const again = spend(await deps.reword(passage, draft));
@@ -130,6 +133,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       fault = checkDraft(draft, passage.text, taken);
       if (fault === null) reworded.passed += 1;
     }
+    const mended = draft !== written;
     if (fault !== null) return drop(fault);
     const wrongSum = sums ? checkSum(draft) : null;
     if (wrongSum !== null) return drop(wrongSum);
@@ -183,6 +187,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       taken.add(key);
       if (await deps.store.addQuestion(batchId, passage, question)) {
         totals.kept += 1;
+        if (mended) reworded.kept.push(question.stem);
         if (sums) worked.push({ stem: question.stem, sum: question.sum ?? '' });
         known.push({ stem: question.stem, answer: question.choices[question.answer] });
       } else release('duplicate');
