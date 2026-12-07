@@ -22,8 +22,9 @@ the function's time limit. For each passage:
 
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
    sections its domain is written from; a part of title 21 from the eCFR at the date the eCFR
-   says is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take turns,
-   so a domain's few rules are not lost among its 24 labels. A long section is cut into stretches of at most 8,000 characters; one is used.
+   says is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take turns
+   from a random start, so a domain's few rules are not lost among its 24 labels. A long section
+   is cut into stretches of at most 8,000 characters; one is used.
 2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
    under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
    does: trial figures, NDC numbers, pack sizes, a tablet's look, a prescriber's judgement. It
@@ -51,8 +52,9 @@ the function's time limit. For each passage:
    held from the source, so its cost grows with the source; a source that already holds 200
    takes no more (`sourceFull`).
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
-   version and date, the date the eCFR was current to, or the date a page states. The link is to the source's current page,
-   so the version says which edition to look for if the page has changed since.
+   version and date, the date the eCFR was current to, or the date a page states. The link is to
+   the source's current page, so the version says which edition to look for if the page has
+   changed since.
 
 "Unclear", a different choice, a "no", a verdict other than useful, a "same", a refusal or a failed
 call each drop the question, under its own name in the batch's `dropped` count. A stem the bank or
@@ -89,12 +91,17 @@ added there, and a new kind of source is first approved as rule 7 says.
 | Order Entry | The same labels' dosage, strengths and how supplied sections; and from the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). |
 
 An FDA or CDC page is read as HTML (`webSections`): the one element marked as the main content,
-without its navigation, date boxes, share links, reference lists and footnote marks, split at its
-headings. A section that is mostly links to other pages is left out, a table is read row by row,
-and a page that no longer has that shape is counted as unavailable, never guessed at. Its version
-is the date the page states. Checked and not usable: vaers.hhs.gov (refuses a server), ISMP's
-lists (no longer served, and not free to reuse), NIST's conversion tables (4.93 mL to the teaspoon,
-where the exam uses 5), and part 203.
+without scripts, navigation, date boxes, share links, reference lists, footnote marks and text
+hidden from the eye, split at its second and third level headings; deeper headings stay inside
+their section. A section that is mostly links to other pages is left out and a table is read row
+by row. A page that no longer has that shape, or that answers from another address because it
+has moved, is counted as unavailable, never guessed at. Its version is the date the page states;
+an FDA page with no "content current as of" box has none.
+
+Checked and not usable for the bank: vaers.hhs.gov (refuses a server), ISMP's high-alert and
+confused-name lists (no longer served, and not free to reuse), NIST's conversion tables (4.93 mL
+to the teaspoon, where the exam uses 5), and part 203. The starter questions' use of ISMP under
+rule 7 is unchanged.
 
 ## Settings
 
@@ -201,8 +208,8 @@ fails any key there that is not a publishable one. With no key the app never cal
 - **What is sent.** The app sends nothing about the user: every phone makes the same requests.
   Supabase sees the IP address of each request, as any server does.
 - **What is kept.** A row is kept only if `toQuestion` accepts it: a known topic, four distinct
-  choices, an answer among them, an explanation, an https source on DailyMed, the eCFR, www.fda.gov or www.cdc.gov, and no
-  text longer than the bank allows. Rows are saved by topic in parts of 200, because Android
+  choices, an answer among them, an explanation, an https source on DailyMed, the eCFR,
+  www.fda.gov or www.cdc.gov, and no text longer than the bank allows. Rows are saved by topic in parts of 200, because Android
   refuses one very large entry, and read through the same check at the next launch. A download
   replaces the whole set, so a question retired on the server leaves the phone. The copy is only a
   copy: if a part cannot be read, the rest is still used, the copy is not called checked, and it is

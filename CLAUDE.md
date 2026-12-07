@@ -88,18 +88,17 @@ this SDK; read it before touching an Expo or React Native API.
     unpublished.** The generate function reads a label from DailyMed, a rule from the eCFR or a
     listed FDA or CDC page itself, and the writer sees only that passage, with what the PTCB's
     outline lists under its domain. A draft is stored only if its quote is in the passage word for
-    word; it has four
-    distinct choices of like length, none a catch-all, with an answer that is not the longest by
-    more than two letters, and a stem that does not ask for the wrong one; a model call judges it
-    useful to a technician student in its domain; another, not shown the answer, picks the same
-    choice from the passage alone; another finds the quote and explanation borne out; and another
-    finds no question held from the same source that tests the same fact. Every stored question
-    is `pending`; the app's key can read only `published` rows, and no code publishes. A batch is
-    always closed with the tokens it spent, even when it fails, and starts no new call past its
-    time budget. `check.test.ts`,
-    `generate.test.ts`, `model.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
-    assert each; nothing but reading the migration checks the database rules, and only a pilot
-    read by a person checks the model's judgement. The rest is in `docs/question-bank.md`.
+    word; it has four distinct choices of like length, none a catch-all, with an answer that is
+    not the longest by more than two letters, and a stem that does not ask for the wrong one; a
+    model call judges it useful to a technician student in its domain; another, not shown the
+    answer, picks the same choice from the passage alone; another finds the quote and explanation
+    borne out; and another finds no question held from the same source that tests the same fact.
+    Every stored question is `pending`; the app's key can read only `published` rows, and no code
+    publishes. A batch is always closed with the tokens it spent, even when it fails, and starts
+    no new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,
+    `sources.test.ts`, `store.test.ts` and `handler.test.ts` assert each; nothing but reading the
+    migration checks the database rules, and only a pilot read by a person checks the model's
+    judgement. The rest is in `docs/question-bank.md`.
 
 14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
     It is read and written only through `src/lib/bankStore.ts`; lint (`no-restricted-imports`)
@@ -107,11 +106,10 @@ this SDK; read it before touching an Expo or React Native API.
     carries only the publishable key (`src/lib/bankConfig.ts`); `bankConfig.test.ts` fails any
     other kind. A downloaded row is shown only if `toQuestion` accepts it, with a source on
     DailyMed, the eCFR, www.fda.gov or www.cdc.gov, and only if no shipped question has its stem.
-    One finished check a day:
-    a small request asks whether the bank changed, and only then is the whole set downloaded and
-    replaced. A failed check keeps what was there and is shown as failed, never as checked, and a
-    copy with a part missing is not called checked. A practice test starts and is drawn only once
-    the copy is read. `bankFetch.test.ts`, `bankStore.test.ts`, `bankPool.test.ts`,
+    One finished check a day: a small request asks whether the bank changed, and only then is the
+    whole set downloaded and replaced. A failed check keeps what was there and is shown as failed,
+    never as checked, and a copy with a part missing is not called checked. A practice test starts
+    and is drawn only once the copy is read. `bankFetch.test.ts`, `bankStore.test.ts`, `bankPool.test.ts`,
     `bankText.test.ts`, `PracticeSetupScreen.test.tsx` and `PracticeRunScreen.test.tsx` assert
     each. The rest is in `docs/question-bank.md`.
 

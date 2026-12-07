@@ -63,6 +63,11 @@ test('markup reads as the plain text a person sees, with a hard space as a space
   expect(plain('&unknown; stays')).toBe('&unknown; stays');
   // A name in another case is another character, except the few every page writes either way.
   expect(plain('5&NBSP;mg &AMP; &Mdash; &Micro;')).toBe('5 mg & &Mdash; &Micro;');
+  expect(plain('2&frac12; tablets')).toBe('2\u00bd tablets');
+  // A name every object has is not an entity, and a number that is no character stays as written.
+  expect(plain('&constructor; &toString; &#x110000; &#99999999;')).toBe('&constructor; &toString; &#x110000; &#99999999;');
+  // Marks nobody sees are not handed on, or a quote would carry them.
+  expect(plain('hydro&shy;chloro&#8203;thiazide\u00ad \u200c25\ufeff mg')).toBe('hydrochlorothiazide 25 mg');
 });
 
 test('a label gives its top-level sections, each with its subsections', () => {
@@ -200,10 +205,37 @@ test('a CDC page is split at its headings, with its button headings read and its
 test('a page that is not the article expected is refused, and one without a date has no version', () => {
   expect(() => webSections('<html><body><h1>Moved</h1><p>See our new site.</p></body></html>', 'FDA')).toThrow();
   expect(() => webSections('<html><body><div role="main"><p>No title.</p></div></body></html>', 'CDC')).toThrow();
-  expect(webSections('<h1>Title</h1><div role="main"><div><p>Some text.</p></div><p>More.</p></div>', 'CDC')).toEqual({
+  expect(() => webSections('<h1>Site name</h1><div role="main"><p>The title is outside the page\u2019s main part.</p></div>', 'CDC')).toThrow();
+  expect(webSections('<main><h1>Title</h1><div role="main"><div><p>Some text.</p></div><p>More.</p></div></main>', 'CDC')).toEqual({
     version: null,
     sections: [{ code: '', heading: 'Title', text: 'Some text. More.' }],
   });
+});
+
+test('code, hidden text and a site\u2019s own header never pass for the article', () => {
+  const page = `<html><head><script>var a = '</main><div role="main">';</script></head><body>
+<header><h1 class='logo'>U.S. Food and Drug Administration</h1><time datetime="2001-01-01">old news</time></header>
+<main><header><h1>Reporting Serious Problems to FDA</h1></header>
+<div class='col-md-8' role='main'>
+<script>document.write('<div>');</script><noscript>Enable JavaScript.</noscript><style>.a > .b { color: red }</style>
+<p>MedWatch is the program for reporting serious reactions.<a href='#1'><sup>1</sup></a> A dose of 2 mg/m<sup>2</sup> is given.<sup><a href="/notes">2</a></sup></p>
+<a class='btn btn-default' href="/es" title="a > b">Español</a><span class="sr-only">Skip to main content</span><span aria-hidden="true">icon text</span><div hidden>Hidden panel</div>
+<p><a href="#top">Back to Top</a></p>
+</div>
+<aside><ul><li class="node-current-date"><h2>Content current as of:</h2><p><time datetime='2025-09-26T11:37:00Z'>09/26/2025</time></p></li></ul></aside>
+</main></body></html>`;
+  expect(webSections(page, 'FDA')).toEqual({
+    version: 'content current as of 2025-09-26',
+    sections: [
+      {
+        code: '',
+        heading: 'Reporting Serious Problems to FDA',
+        text: 'MedWatch is the program for reporting serious reactions. A dose of 2 mg/m2 is given.',
+      },
+    ],
+  });
+  // With no date box, an FDA page has no version: another <time> on it is not its date.
+  expect(webSections(page.replace('node-current-date', 'other'), 'FDA').version).toBeNull();
 });
 
 test('a long text is cut at sentences and loses nothing', () => {
@@ -291,6 +323,25 @@ test('a Patient Safety passage comes from an approved page, read as the article 
     ['Hand Hygiene for Healthcare Workers (CDC)', pages[4].url, 'page dated 2026-12-04', 'Key points'],
   ]);
   expect(fetcher.mock.calls[0][1]).toMatchObject({ headers: { Accept: 'application/xml, application/json, text/html' } });
+});
+
+test('a page that has moved is counted as unavailable, not read from wherever it went', async () => {
+  const moved = (url: string) => {
+    const response = new Response(tallMan);
+    Object.defineProperty(response, 'url', { value: url });
+    return response;
+  };
+  const elsewhere = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => moved('https://www.fda.gov/somewhere-else'));
+  expect(await loadPassages('safety', 7, elsewhere, () => 0)).toEqual({ passages: [], unavailable: 7 });
+  const redirected = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const response = moved(String(input));
+    Object.defineProperty(response, 'redirected', { value: true });
+    return response;
+  });
+  expect((await loadPassages('safety', 7, redirected, () => 0)).passages).toEqual([]);
+  // The same page answering from its own address is read.
+  const inPlace = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => (String(input) === pages[0].url ? moved(pages[0].url) : new Response('gone', { status: 404 })));
+  expect((await loadPassages('safety', 7, inPlace, () => 0)).passages.map((p) => p.sourceUrl)).toEqual([pages[0].url]);
 });
 
 test('a label passage is its own drug\u2019s text, from the sections its domain is written from', async () => {

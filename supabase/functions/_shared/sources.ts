@@ -129,40 +129,48 @@ export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
 // Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
 const ANY_CASE = new Set(['amp', 'lt', 'gt', 'quot', 'apos', 'nbsp']);
-const entities: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  ldquo: '\u201c',
-  rdquo: '\u201d',
-  lsquo: '\u2018',
-  rsquo: '\u2019',
-  ndash: '\u2013',
-  mdash: '\u2014',
-  hellip: '\u2026',
-  deg: '\u00b0',
-  micro: '\u00b5',
-  times: '\u00d7',
-  le: '\u2264',
-  ge: '\u2265',
-  frac12: '\u00bd',
-  frac14: '\u00bc',
-  frac34: '\u00be',
-  reg: '\u00ae',
-  trade: '\u2122',
-  copy: '\u00a9',
-};
+// A Map, so a name such as `constructor` finds nothing.
+const entities = new Map<string, string>([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['nbsp', ' '],
+  ['shy', ''],
+  ['ldquo', '\u201c'],
+  ['rdquo', '\u201d'],
+  ['lsquo', '\u2018'],
+  ['rsquo', '\u2019'],
+  ['ndash', '\u2013'],
+  ['mdash', '\u2014'],
+  ['hellip', '\u2026'],
+  ['deg', '\u00b0'],
+  ['micro', '\u00b5'],
+  ['times', '\u00d7'],
+  ['le', '\u2264'],
+  ['ge', '\u2265'],
+  ['frac12', '\u00bd'],
+  ['frac14', '\u00bc'],
+  ['frac34', '\u00be'],
+  ['reg', '\u00ae'],
+  ['trade', '\u2122'],
+  ['copy', '\u00a9'],
+]);
+const named = (whole: string, name: string) => entities.get(name) ?? (ANY_CASE.has(name.toLowerCase()) ? entities.get(name.toLowerCase()) : undefined) ?? whole;
+// A number that is no character stays as written.
+const numbered = (whole: string, code: number) => (Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole);
+// Soft hyphens and zero-width marks: on the page but never seen, and a quote would carry them.
+const UNSEEN_MARKS = /[\u00ad\u200b-\u200d\ufeff]/g;
 
 /** Markup as the plain text a reader sees. */
 export function plain(xml: string): string {
   return xml
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name] ?? (ANY_CASE.has(name.toLowerCase()) ? entities[name.toLowerCase()] : whole))
+    .replace(/&#x([0-9a-f]+);/gi, (whole, hex: string) => numbered(whole, parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (whole, dec: string) => numbered(whole, Number(dec)))
+    .replace(/&([a-z][a-z0-9]*);/gi, named)
+    .replace(UNSEEN_MARKS, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -203,14 +211,19 @@ export function ecfrSections(xml: string): Section[] {
 }
 
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-const ANY_TAG = /<(\/?)([a-zA-Z][\w-]*)\b([^>]*)>/g;
+// A quoted attribute value may hold a `>`.
+const ANY_TAG = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+// Their text is code or a fallback, never the article, and a tag written inside a script would be counted as one.
+const NOT_TEXT = /<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi;
+
+type Wanted = (name: string, attributes: string) => boolean;
+type Found = { open: number; inner: number; close: number; end: number };
 
 /** Where each element a test picks begins and ends, outermost only. A `div` closes at its own `</div>`, not the first. */
-function elements(html: string, wanted: (name: string, attributes: string) => boolean): { open: number; inner: number; close: number; end: number }[] {
-  const out: { open: number; inner: number; close: number; end: number }[] = [];
+function elements(html: string, wanted: Wanted): Found[] {
+  const out: Found[] = [];
   let held: { name: string; open: number; inner: number; depth: number } | null = null;
-  ANY_TAG.lastIndex = 0;
-  for (let m = ANY_TAG.exec(html); m !== null; m = ANY_TAG.exec(html)) {
+  for (const m of html.matchAll(ANY_TAG)) {
     const name = m[2].toLowerCase();
     const end = m.index + m[0].length;
     if (held === null) {
@@ -228,7 +241,7 @@ function elements(html: string, wanted: (name: string, attributes: string) => bo
   return out;
 }
 
-function without(html: string, wanted: (name: string, attributes: string) => boolean): string {
+function without(html: string, wanted: Wanted): string {
   let out = '';
   let from = 0;
   for (const el of elements(html, wanted)) {
@@ -238,11 +251,17 @@ function without(html: string, wanted: (name: string, attributes: string) => boo
   return out + html.slice(from);
 }
 
-const classes = (attributes: string) => (/\bclass\s*=\s*"([^"]*)"/i.exec(attributes)?.[1] ?? '').split(/\s+/);
+/** An attribute's value, however it is quoted; '' for one with no value, undefined for one not there. */
+function attribute(attributes: string, name: string): string | undefined {
+  const m = new RegExp(`(?:^|\\s)${name}(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+)))?(?=\\s|$)`, 'i').exec(attributes);
+  return m === null ? undefined : (m[1] ?? m[2] ?? m[3] ?? '');
+}
+const classes = (attributes: string) => (attribute(attributes, 'class') ?? '').split(/\s+/);
 
 // Never article text, whatever the page.
-const CUT_TAGS = new Set(['script', 'style', 'nav', 'aside', 'form', 'footer', 'iframe', 'sup', 'figure']);
-// Blocks around the article on the two sites: dates, share links, reference lists, citation marks, buttons.
+const CUT_TAGS = new Set(['nav', 'aside', 'form', 'footer', 'iframe', 'figure']);
+// Blocks around the article on the two sites: dates, share links, reference lists, citation marks, buttons,
+// and text only a screen reader is given.
 const CUT_CLASSES = new Set([
   'page-content-sources',
   'cdc-page-title',
@@ -254,37 +273,69 @@ const CUT_CLASSES = new Set([
   'cdc-references-cite',
   'aside',
   'btn',
+  'visually-hidden',
+  'sr-only',
 ]);
+const notArticle: Wanted = (name, attributes) =>
+  CUT_TAGS.has(name) ||
+  classes(attributes).some((c) => CUT_CLASSES.has(c)) ||
+  attribute(attributes, 'hidden') !== undefined ||
+  attribute(attributes, 'aria-hidden') === 'true' ||
+  // A link within the page is a footnote mark or "Back to Top", not a sentence.
+  (name === 'a' && (attribute(attributes, 'href') ?? '').startsWith('#'));
 // A section that is mostly the names of other pages gives a writer nothing to quote.
 const MOSTLY_LINKS = 0.5;
 
 /** A table's rows and cells kept apart once its tags are gone, so a row still reads as a row. */
 const tablesAsText = (html: string) => html.replace(/<\/t[dh]>/gi, ' | ').replace(/<\/tr>/gi, ' ; ');
 
+const DATE = /<time\b[^>]*\bdatetime\s*=\s*["']?(\d{4}-\d{2}-\d{2})/i;
+
 export type WebPage = { version: string | null; sections: Section[] };
 
 /** The article of an FDA or CDC page: its date, and its text under each heading. Throws when the page is not the one expected. */
 export function webSections(html: string, site: Page['site']): WebPage {
-  const whole = html.replace(/<!--[\s\S]*?-->/g, ' ');
-  const title = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(whole)?.[1];
-  const main = elements(whole, (_, attributes) => /\brole\s*=\s*"main"/i.test(attributes));
-  if (title === undefined || main.length !== 1) throw new Error('the page has no single article');
-  const date = /<time\b[^>]*\bdatetime\s*=\s*"(\d{4}-\d{2}-\d{2})/i.exec(whole)?.[1];
+  const whole = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(NOT_TEXT, ' ');
+  const main = elements(whole, (_, attributes) => attribute(attributes, 'role')?.toLowerCase() === 'main');
+  if (main.length !== 1) throw new Error('the page has no single article');
+  // The title and the date sit beside the article on the FDA's pages, so they are looked for in the
+  // page's <main>, never in its header or navigation.
+  const frame = elements(whole, (name) => name === 'main')[0] ?? main[0];
+  const around = whole.slice(Math.min(frame.open, main[0].open), Math.max(frame.end, main[0].end));
+  const h1 = elements(around, (name) => name === 'h1')[0];
+  if (h1 === undefined) throw new Error('the page has no title');
+  const title = plain(around.slice(h1.inner, h1.close));
+  // The FDA dates its content in one box; any other <time> there is something else.
+  const dated = site === 'FDA' ? elements(around, (_, attributes) => classes(attributes).includes('node-current-date'))[0] : { inner: 0, close: around.length };
+  const date = dated === undefined ? undefined : DATE.exec(around.slice(dated.inner, dated.close))?.[1];
   const version = date === undefined ? null : site === 'FDA' ? `content current as of ${date}` : `page dated ${date}`;
 
-  const body = tablesAsText(
-    without(whole.slice(main[0].inner, main[0].close), (name, attributes) => CUT_TAGS.has(name) || classes(attributes).some((c) => CUT_CLASSES.has(c))),
-  );
+  const article = without(whole.slice(main[0].inner, main[0].close), notArticle);
+  // A raised link is a footnote mark; a raised figure, as in "mg/m2", is part of the sentence.
+  const body = tablesAsText(dropMarks(article));
   const sections: Section[] = [];
   const add = (heading: string, part: string) => {
     const text = plain(part);
     const linked = elements(part, (name) => name === 'a').reduce((sum, a) => sum + plain(part.slice(a.inner, a.close)).length, 0);
     if (text.length > 0 && linked / text.length < MOSTLY_LINKS) sections.push({ code: '', heading, text });
   };
+  // Deeper headings stay inside their section: an h4 list is one topic.
   const headings = elements(body, (name) => name === 'h2' || name === 'h3');
-  add(plain(title), body.slice(0, headings[0]?.open ?? body.length));
+  add(title, body.slice(0, headings[0]?.open ?? body.length));
   headings.forEach((h, i) => add(plain(body.slice(h.inner, h.close)), body.slice(h.end, headings[i + 1]?.open ?? body.length)));
   return { version, sections };
+}
+
+/** Without each <sup> that holds a link; a raised or lowered figure left joins its word, as on the page. */
+function dropMarks(html: string): string {
+  let out = '';
+  let from = 0;
+  for (const el of elements(html, (name) => name === 'sup')) {
+    if (!/<a\b/i.test(html.slice(el.inner, el.close))) continue;
+    out += `${html.slice(from, el.open)} `;
+    from = el.end;
+  }
+  return (out + html.slice(from)).replace(/<\/?su[pb]\b[^>]*>/gi, '');
 }
 
 /** A long text as stretches of at most `size`, each ending at a sentence where one is near. */
@@ -302,7 +353,8 @@ export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
 }
 
 type Doc = { kind: 'rule' | 'page' | 'label'; sourceTitle: string; sourceUrl: string; load: (get: Get) => Promise<{ version: string | null; sections: Section[] }> };
-type Get = (url: string) => Promise<string>;
+// `exact` refuses an answer from any other address: a page that has moved is not the page listed.
+type Get = (url: string, exact?: boolean) => Promise<string>;
 
 async function latestRuleDate(get: Get): Promise<string> {
   const titles: unknown = JSON.parse(await get(TITLES_URL));
@@ -350,7 +402,7 @@ export function docsFor(domain: BankDomain): Doc[] {
       kind: 'page',
       sourceTitle: `${page.name} (${page.site})`,
       sourceUrl: page.url,
-      load: async (get) => webSections(await get(page.url), page.site),
+      load: async (get) => webSections(await get(page.url, true), page.site),
     }));
   return [...fromLabels, ...fromRules, ...fromPages];
 }
@@ -370,10 +422,11 @@ export async function loadPassages(
 ): Promise<Loaded> {
   // Each address is fetched once a batch: every rule asks the eCFR for the same date.
   const fetched = new Map<string, Promise<string>>();
-  const get: Get = (url) => {
+  const get: Get = (url, exact = false) => {
     const read = async () => {
       const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json, text/html' } });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+      if (exact && (response.redirected || (response.url !== '' && response.url !== url))) throw new Error(`${url} has moved`);
       return response.text();
     };
     const known = fetched.get(url) ?? read();
