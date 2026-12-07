@@ -3,9 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { starterQuestions } from '@/content/starterQuestions';
 import { bankLine, type BankLine } from '@/lib/bankText';
-import { dayKey } from '@/lib/progress';
 import { useAnnounce } from '@/lib/useAnnounce';
-import { useBank } from '@/lib/useBank';
+import { useBank, useDayKey, usePracticePool } from '@/lib/useBank';
 import { colors, fonts, radius, space } from '@/theme/tokens';
 
 // Each tone's text on its tint is a pair already in the tokens.
@@ -17,8 +16,13 @@ const looks: Record<BankLine['tone'], { icon: keyof typeof Ionicons.glyphMap; ba
 
 /** How many questions are on the phone and whether the bank was reached, in one line. */
 export function BankStatus() {
-  const line = bankLine(useBank(), starterQuestions.length, dayKey(new Date()));
-  useAnnounce(line?.text ?? null);
+  const state = useBank();
+  const pool = usePracticePool();
+  const today = useDayKey();
+  const starter = starterQuestions.length;
+  const line = pool === null ? null : bankLine(state, starter, pool.length - starter, today);
+  // A status, not news: said only when it changes while the screen is open.
+  useAnnounce(line?.text ?? null, true);
   if (line === null) return null;
   const look = looks[line.tone];
   return (

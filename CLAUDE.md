@@ -94,13 +94,16 @@ this SDK; read it before touching an Expo or React Native API.
 
 14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
     It is read and written only through `src/lib/bankStore.ts`; lint (`no-restricted-imports`)
-    fails an import of the storage package anywhere but the two stores. The app carries only the
-    publishable key (`src/lib/bankConfig.ts`); `bankConfig.test.ts` fails any other kind. A
-    downloaded row is shown only if `toQuestion` accepts it, with a source on DailyMed or the eCFR.
-    One finished download a day replaces the whole set; a failed one keeps what was there and is
-    shown as failed, never as checked. A practice test is drawn only once the copy is read.
-    `bankFetch.test.ts`, `bankStore.test.ts`, `bankText.test.ts`, `PracticeSetupScreen.test.tsx`
-    and `PracticeRunScreen.test.tsx` assert each. The rest is in `docs/question-bank.md`.
+    fails an import of the storage package anywhere but the two stores, outside a test. The app
+    carries only the publishable key (`src/lib/bankConfig.ts`); `bankConfig.test.ts` fails any
+    other kind. A downloaded row is shown only if `toQuestion` accepts it, with a source on
+    DailyMed or the eCFR, and only if no shipped question has its stem. One finished check a day:
+    a small request asks whether the bank changed, and only then is the whole set downloaded and
+    replaced. A failed check keeps what was there and is shown as failed, never as checked, and a
+    copy with a part missing is not called checked. A practice test starts and is drawn only once
+    the copy is read. `bankFetch.test.ts`, `bankStore.test.ts`, `bankPool.test.ts`,
+    `bankText.test.ts`, `PracticeSetupScreen.test.tsx` and `PracticeRunScreen.test.tsx` assert
+    each. The rest is in `docs/question-bank.md`.
 
 ## Layout
 

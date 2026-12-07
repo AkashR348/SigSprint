@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 
 import PracticeRunScreen from '@/app/practice/run';
-import { bankRow } from '@/lib/bankFixture';
-import { bankKey, loadBank, resetBankStoreForTests } from '@/lib/bankStore';
+import { starterQuestions } from '@/content/starterQuestions';
+import { bankHolding, bankRow } from '@/lib/bankFixture';
+import { BANK_META_KEY, loadBank, resetBankStoreForTests, syncBank } from '@/lib/bankStore';
 import { loadProgress, resetProgressStoreForTests } from '@/lib/progressStore';
+import { usePracticePool } from '@/lib/useBank';
 
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
@@ -13,6 +15,9 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('expo-router/stack', () => ({ Stack: { Screen: () => null } }));
 
+const thirty = Array.from({ length: 30 }, (_, i) => bankRow(i));
+const federal = starterQuestions.filter((q) => q.domain === 'federal');
+
 beforeEach(async () => {
   resetProgressStoreForTests();
   resetBankStoreForTests();
@@ -20,24 +25,38 @@ beforeEach(async () => {
   await loadProgress();
 });
 
-// Jest finds no tests under src/app, so the route's test lives here.
-test('a test is drawn from the starter and the downloaded questions together', async () => {
-  await AsyncStorage.setItem(bankKey('federal'), JSON.stringify(Array.from({ length: 30 }, (_, i) => bankRow(i))));
-  mockParams = { topics: 'federal', count: '25', timed: '0', show: 'each' };
-  await render(<PracticeRunScreen />);
-  expect(await screen.findByLabelText('Question 1 of 25')).toBeTruthy();
+test('the pool a test is drawn from holds every shipped question and every downloaded one', async () => {
+  await syncBank(new Date(), bankHolding(thirty));
+  const { result } = await renderHook(() => usePracticePool());
+  await waitFor(() => expect(result.current).not.toBeNull());
+  const ids = result.current!.map((q) => q.id);
+  expect(ids).toEqual([...starterQuestions.map((q) => q.id), ...thirty.map((row) => `bank-${String(row.id)}`)]);
 });
 
-test('nothing is drawn until the phone has been read, so the test is not cut short', async () => {
-  await AsyncStorage.setItem(bankKey('federal'), JSON.stringify(Array.from({ length: 30 }, (_, i) => bankRow(i))));
-  let finish: (entries: [string, string | null][]) => void = () => {};
-  const real = await AsyncStorage.multiGet([bankKey('federal')]);
-  jest.mocked(AsyncStorage.multiGet).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-  mockParams = { topics: 'federal', count: '25', timed: '0', show: 'each' };
+// Jest finds no tests under src/app, so the route's test lives here.
+test('a test longer than the shipped questions allow is filled from the downloaded ones', async () => {
+  await syncBank(new Date(), bankHolding(thirty));
+  // More than the shipped federal questions, and more than the downloaded ones: only both together fill it.
+  expect(federal.length).toBeLessThan(50);
+  expect(federal.length + 30).toBeLessThan(50);
+  mockParams = { topics: 'federal', count: '50', timed: '0', show: 'each' };
   await render(<PracticeRunScreen />);
+  expect(await screen.findByLabelText(`Question 1 of ${federal.length + 30}`)).toBeTruthy();
+});
+
+test('it says it is loading, and draws nothing, until the phone has been read', async () => {
+  await syncBank(new Date(), bankHolding(thirty));
+  const meta = await AsyncStorage.getItem(BANK_META_KEY);
+  resetBankStoreForTests();
+  let finish: (raw: string | null) => void = () => {};
+  jest.mocked(AsyncStorage.getItem).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  mockParams = { topics: 'federal', count: '50', timed: '0', show: 'each' };
+  await render(<PracticeRunScreen />);
+  expect(screen.getByRole('header', { name: 'Loading questions…' })).toBeTruthy();
   expect(screen.queryByLabelText(/^Question 1 of/)).toBeNull();
-  finish([['sigsprint.bank.v1.meta', null], ...real]);
-  expect(await screen.findByLabelText('Question 1 of 25')).toBeTruthy();
+  await act(async () => finish(meta));
+  expect(await screen.findByLabelText(`Question 1 of ${federal.length + 30}`)).toBeTruthy();
+  expect(screen.queryByText('Loading questions…')).toBeNull();
 });
 
 test('params the setup screen never sends show the way back', async () => {

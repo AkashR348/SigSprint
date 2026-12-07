@@ -4,7 +4,7 @@ import type { Question } from '@/content/questions';
 export type Fetcher = (
   url: string,
   init: { headers: Record<string, string>; signal: AbortSignal },
-) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+) => Promise<{ ok: boolean; headers: { get: (name: string) => string | null }; json: () => Promise<unknown> }>;
 
 // A question as the bank serves it, and as the phone keeps it.
 export type BankRow = Record<string, unknown>;
@@ -18,10 +18,13 @@ const COLUMNS = 'id,domain,stem,choices,answer,explanation,source_title,source_u
 const SOURCE_HOSTS = ['dailymed.nlm.nih.gov', 'www.ecfr.gov'];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+// The bank's own limits on a stem and an explanation, and generous ones where it sets none.
+const MAX = { stem: 400, explanation: 600, choice: 300, title: 300, url: 500 };
+
+const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= max;
 
 function primarySource(url: unknown): url is string {
-  if (!text(url) || !url.startsWith('https://')) return false;
+  if (!text(url, MAX.url) || !url.startsWith('https://')) return false;
   const host = url.slice('https://'.length).split(/[/?#]/)[0];
   return SOURCE_HOSTS.includes(host);
 }
@@ -31,8 +34,9 @@ export function toQuestion(row: unknown): Question | null {
   if (typeof row !== 'object' || row === null) return null;
   const { id, domain, stem, choices, answer, explanation, source_title: title, source_url: url } = row as BankRow;
   const known = domains.find((d) => d.id === domain);
-  if (!text(id) || !UUID.test(id) || known === undefined || !text(stem) || !text(explanation) || !text(title)) return null;
-  if (!Array.isArray(choices) || choices.length !== 4 || !choices.every(text) || new Set(choices).size !== 4) return null;
+  if (typeof id !== 'string' || !UUID.test(id) || known === undefined) return null;
+  if (!text(stem, MAX.stem) || !text(explanation, MAX.explanation) || !text(title, MAX.title)) return null;
+  if (!Array.isArray(choices) || choices.length !== 4 || !choices.every((c): c is string => text(c, MAX.choice)) || new Set(choices).size !== 4) return null;
   if (answer !== 0 && answer !== 1 && answer !== 2 && answer !== 3) return null;
   if (!primarySource(url)) return null;
   const [a, b, c, d] = choices;
@@ -40,24 +44,49 @@ export function toQuestion(row: unknown): Question | null {
   return { id: `bank-${id}`, domain: known.id, stem, choices: [a, b, c, d], answer, explanation, source: { title, url } };
 }
 
-/** Every published row the bank holds. Throws when any page fails; a row that is not a sound question is left out. */
-export async function fetchPublished(fetcher: Fetcher, url: string, publishableKey: string): Promise<BankRow[]> {
-  const rows: BankRow[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
-    let body: unknown;
-    try {
-      const query = `select=${COLUMNS}&status=eq.published&order=id&limit=${PAGE}&offset=${page * PAGE}`;
-      const response = await fetcher(`${url}/rest/v1/questions?${query}`, { headers: { apikey: publishableKey }, signal: stop.signal });
-      if (!response.ok) throw new Error('The bank refused the request.');
-      body = await response.json();
-    } finally {
-      clearTimeout(timer);
-    }
+/** A stem with only its letters and digits, as the bank's own duplicate check reads it. */
+export const stemKey = (stem: string) => stem.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+type Reply = Awaited<ReturnType<Fetcher>>;
+
+async function ask(fetcher: Fetcher, address: string, headers: Record<string, string>): Promise<{ reply: Reply; body: unknown[] }> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
+  try {
+    const reply = await fetcher(address, { headers, signal: stop.signal });
+    if (!reply.ok) throw new Error('The bank refused the request.');
+    const body = await reply.json();
     if (!Array.isArray(body)) throw new Error('The bank did not send a list.');
-    rows.push(...body.filter((row): row is BankRow => toQuestion(row) !== null));
-    if (body.length < PAGE) return rows;
+    return { reply, body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How many questions are published and when one last changed: the same text means the same set. One small request. */
+export async function fetchFingerprint(fetcher: Fetcher, url: string, publishableKey: string): Promise<string> {
+  const query = 'select=updated_at&status=eq.published&order=updated_at.desc&limit=1';
+  const { reply, body } = await ask(fetcher, `${url}/rest/v1/questions?${query}`, { apikey: publishableKey, Prefer: 'count=exact' });
+  const count = /\/(\d+)$/.exec(reply.headers.get('content-range') ?? '')?.[1];
+  const latest: unknown = body.length === 0 ? '' : (body[0] as BankRow | null)?.updated_at;
+  if (count === undefined || typeof latest !== 'string' || (count === '0') !== (latest === '')) throw new Error('The bank did not say what it holds.');
+  return `${count}:${latest}`;
+}
+
+/** Every published row the bank holds, each once. Throws when any page fails; a row that is not a sound question is left out. */
+export async function fetchPublished(fetcher: Fetcher, url: string, publishableKey: string): Promise<BankRow[]> {
+  const rows = new Map<unknown, BankRow>();
+  // Each page starts after the last id seen, so a row published or retired mid-download shifts nothing.
+  let after: string | null = null;
+  // Only an empty page ends it: a short one may be the server's own row limit. One request past the cap confirms a full bank.
+  for (let page = 0; page <= MAX_PAGES; page++) {
+    const query = `select=${COLUMNS}&status=eq.published&order=id&limit=${PAGE}${after === null ? '' : `&id=gt.${after}`}`;
+    const { body } = await ask(fetcher, `${url}/rest/v1/questions?${query}`, { apikey: publishableKey });
+    if (body.length === 0) return [...rows.values()];
+    for (const row of body) if (toQuestion(row) !== null) rows.set((row as BankRow).id, row as BankRow);
+    const last: unknown = (body[body.length - 1] as BankRow | null)?.id;
+    if (typeof last !== 'string' || !UUID.test(last) || (after !== null && last <= after)) throw new Error('The bank sent a page with no place to go on from.');
+    after = last;
   }
   throw new Error('The bank sent more pages than it should hold.');
 }

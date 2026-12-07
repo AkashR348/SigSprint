@@ -8,7 +8,7 @@ import { ChunkyButton } from '@/components/ChunkyButton';
 import { PracticeRunner } from '@/components/PracticeRunner';
 import type { Question } from '@/content/questions';
 import { fromParams, pickQuestions, type TestConfig } from '@/lib/practice';
-import { setupBroken } from '@/lib/practiceText';
+import { loadingQuestions, setupBroken } from '@/lib/practiceText';
 import { usePracticePool } from '@/lib/useBank';
 import { colors, fonts, space } from '@/theme/tokens';
 
@@ -44,8 +44,12 @@ export default function PracticeRunScreen() {
       <Stack.Screen options={{ gestureEnabled: false }} />
       {config === null ? (
         <Broken onNewTest={newTest} />
+      ) : pool === null ? (
+        <View style={styles.broken}>
+          <Text accessibilityRole="header" style={styles.text}>{loadingQuestions}</Text>
+        </View>
       ) : (
-        pool !== null && <Drawn pool={pool} config={config} onLeave={() => router.dismissTo('/')} onNewTest={newTest} />
+        <Drawn pool={pool} config={config} onLeave={() => router.dismissTo('/')} onNewTest={newTest} />
       )}
     </SafeAreaView>
   );

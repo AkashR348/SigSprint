@@ -146,18 +146,31 @@ is meant to be public: the database lets it read `published` questions and nothi
 fails any key there that is not a publishable one. With no key the app never calls the bank.
 
 - **When.** At launch and each time the app comes back to the front, `syncBank` checks whether
-  today's download was made. If not, it asks for every published question, 1,000 a request. One
-  finished download a day; a failed one is tried again at the next open. Nothing about the phone or
-  its user is sent: the request is the same for everyone.
+  today's check was made. If not, it first asks for the bank's fingerprint: how many questions are
+  published and when one last changed, in one small request. Only if that differs from the one
+  saved with the phone's copy does it download every published question. One finished check a day;
+  a failed one is tried again at the next open. Without this, every phone would download the whole
+  bank daily, and about 150 daily users of a 1,500-question bank would use up the free plan's
+  5 GB of monthly egress.
+- **Paging.** Rows come in id order, each request starting after the last id seen, until a request
+  comes back empty. A row published or retired during the download shifts nothing, a row sent
+  twice is kept once, and a server limit below 1,000 rows a request still gives the whole bank.
+- **What is sent.** The app sends nothing about the user: every phone makes the same requests.
+  Supabase sees the IP address of each request, as any server does.
 - **What is kept.** A row is kept only if `toQuestion` accepts it: a known topic, four distinct
-  choices, an answer among them, an explanation, and an https source on DailyMed or the eCFR. Rows
-  are saved one entry per topic, and read through the same check at the next launch. A download
+  choices, an answer among them, an explanation, an https source on DailyMed or the eCFR, and no
+  text longer than the bank allows. Rows are saved by topic in parts of 200, because Android
+  refuses one very large entry, and read through the same check at the next launch. A download
   replaces the whole set, so a question retired on the server leaves the phone. The copy is only a
-  copy: one that cannot be read is treated as none and downloaded again.
+  copy: if a part cannot be read, the rest is still used, the copy is not called checked, and it is
+  downloaded again.
 - **Where it shows.** A practice test draws from the questions that ship in the app plus the
-  downloaded ones; the mock exam uses only the ones that ship. The practice setup screen has one
-  line: how many questions are on the phone and that today's check was made, that a download is
-  running, or that the check failed and what is still there.
+  downloaded ones, leaving out a downloaded question whose stem a shipped one already has; the
+  mock exam uses only the ones that ship. The practice setup screen has one line: how many
+  questions are on the phone and that today's check was made, that a download is running, or that
+  the check failed and what is still there. A test cannot start until the phone's copy is read.
+- **Index.** `20261207000000_published_index.sql` adds an index for the download's query. It
+  reaches the live project with the next `npx supabase db push --remote`.
 
 ## Not built yet
 
