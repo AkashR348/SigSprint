@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import type { Draft } from './bank.ts';
-import { checkDraft, normalise, shuffleChoices, stemKey } from './check.ts';
+import { asksNegative, checkDraft, normalise, shuffleChoices, stemKey } from './check.ts';
 
 const passage =
   'A prescription for a controlled substance listed in Schedule II may not be refilled. Prescriptions for Schedule III or IV substances may be refilled up to five times within six months after the date of issue.';
@@ -60,6 +60,43 @@ test('a stem or explanation that names a choice by letter or place is dropped, s
   }
   expect(checkDraft({ ...good, stem: 'Which answer a pharmacist gives about Schedule II refills is right?' }, passage, none)).toBeNull();
   expect(checkDraft({ ...good, explanation: 'Refilling is prohibited, so vitamin D is wrong here and no refills is right.' }, passage, none)).toBeNull();
+});
+
+test.each([
+  'Which of the following is NOT a Schedule II requirement for refills?',
+  'All of the following apply to a Schedule II prescription EXCEPT which?',
+  'All of the following are required on a DEA Form 222 EXCEPT DEA registration?',
+  'All of the following are required on a DEA Form 222 except the supplier name?',
+  'Which is the LEAST likely refill limit for a Schedule II prescription?',
+  'Which of the following is not allowed for a Schedule II prescription?',
+  'Which one of the following is not required on a Schedule II prescription?',
+  'Which of these drugs is not a Schedule II controlled substance?',
+  'Each of the following is a Schedule II drug except which?',
+  'All of the following except one apply to Schedule II refills. Which?',
+  'Which statement about Schedule II refills is false under the rule?',
+  'Which of these statements about Schedule II refills is incorrect?',
+  'All but one of these apply to a Schedule II prescription. Which one?',
+  'Which refill limit is least likely to apply to a Schedule II prescription?',
+  // The same question however it is worded: the writer is told to ask "is contraindicated with".
+  'Which of the following should not be taken with simvastatin tablets?',
+  'Which drug should not be taken with simvastatin tablets?',
+  'Which drug should a patient not take with grapefruit juice?',
+])('a stem that asks for the wrong one is dropped: %s', (stem) => {
+  expect(asksNegative(stem)).toBe(true);
+  expect(checkDraft({ ...good, stem }, passage, none)).toBe('negative');
+});
+
+test.each([
+  'A Schedule II prescription may not be refilled. How many refills does it allow?',
+  'At least how many months may a Schedule III prescription be refilled within?',
+  'Which schedule has the least potential for abuse under the Controlled Substances Act?',
+  'Which drug is contraindicated with simvastatin tablets?',
+  'A label reads DO NOT CRUSH. Which dosage form is this most likely to be?',
+  'Dispensing an incorrect dose is which type of prescription error?',
+  'A patient reports a false positive on a drug screen. Which drug class can cause this?',
+])('a stem that only uses the word is kept: %s', (stem) => {
+  expect(asksNegative(stem)).toBe(false);
+  expect(checkDraft({ ...good, stem }, passage, none)).toBeNull();
 });
 
 test('one choice far longer than another is dropped, whichever it is', () => {
