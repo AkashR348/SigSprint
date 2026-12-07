@@ -177,7 +177,10 @@ test('a count of things that are never divided is a whole number in every choice
   expect(amount('1 patch')).toEqual({ value: 1, unit: 'patch' });
   expect(amount('6 suppositories')).toEqual({ value: 6, unit: 'suppository' });
   expect(amount('3 doses')).toEqual({ value: 3, unit: 'dose' });
-  // Half a scored tablet is a real dose.
+  for (const unit of ['oral inhalations', 'metered doses', 'oral inhalations in all']) expect(counted(unit)).toBe('sumChoices');
+  // A volume for each dose is a volume, not a count of doses.
+  expect(checkSum({ ...puffs, choices: ['12 mL per dose', '6 mL per dose', '48 mL per dose', '2.5 mL per dose'] })).toBeNull();
+  // Half a scored tablet is a real dose; three tenths of one is not.
   const halves = draft({
     stem: 'A drug is given as 12.5 mg once daily from 25 mg tablets. How many tablets is each dose?',
     quote: 'the recommended starting dose is 12.5 mg once daily',
@@ -186,6 +189,8 @@ test('a count of things that are never divided is a whole number in every choice
     choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
   });
   expect(checkSum(halves)).toBeNull();
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.3 tablet'] })).toBe('sumChoices');
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.25 tablet'] })).toBe('sumChoices');
 });
 
 test('an answer the sum does not come to exactly is dropped', () => {

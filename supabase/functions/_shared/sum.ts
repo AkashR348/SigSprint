@@ -20,11 +20,14 @@ const FIGURE = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|[a-zA-Z\u00b5]
 // A time is how often or how long, and stands beside a label's dose in most sentences.
 const TIMES = ['hour', 'hr', 'h', 'day', 'd', 'week', 'wk', 'minute', 'min', 'month', 'year'];
 
-// Things that are counted, never divided. A tablet is not here: half a scored tablet is a real dose.
+// Things that are counted, never divided. A tablet is not here: half a scored tablet is a real dose,
+// so a tablet is counted in halves.
 const WHOLE_ONLY = [
   'inhalation', 'puff', 'spray', 'actuation', 'capsule', 'patch', 'inhaler', 'dose', 'refill',
   'vial', 'pen', 'syringe', 'suppository', 'packet', 'lozenge',
 ];
+
+const HALVED = ['tablet', 'tab'];
 
 export type Figure = { value: number; unit: string };
 
@@ -130,9 +133,11 @@ export function checkSum(draft: Draft): SumDropReason | null {
   // A minus sign would be read past, and no amount dispensed is below zero.
   if (draft.choices.some((c) => THREE_PLACES.test(c) || /[-\u2212\u2013]\s*\d/.test(c))) return 'sumChoices';
   const values = amounts.map((a) => a!.value);
-  // Nobody takes 1.2 inhalations: a choice like that gives itself away as wrong.
-  // The unit's first word, so "10 capsules in all" is still a count of capsules.
-  if (WHOLE_ONLY.includes(amounts[0]!.unit.split(' ')[0]) && !values.every((v) => Number.isInteger(v))) return 'sumChoices';
+  // Nobody takes 1.2 inhalations or 0.3 tablet: a choice like that gives itself away as wrong.
+  // What is counted is named before any "per" or "in": "oral inhalations in all", but not "mL per dose".
+  const counted = amounts[0]!.unit.split(/ (?:per|in|a|an|each|every|for|of) /)[0].split(' ');
+  const step = counted.some((word) => WHOLE_ONLY.includes(word)) ? 1 : counted.some((word) => HALVED.includes(word)) ? 0.5 : null;
+  if (step !== null && !values.every((v) => Number.isInteger(v / step))) return 'sumChoices';
   if (values.some((v, i) => values.some((w, j) => i < j && sameNumber(v, w)))) return 'sumChoices';
   return sameNumber(values[draft.answer], value) ? null : 'sumAnswer';
 }

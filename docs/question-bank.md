@@ -110,7 +110,7 @@ differences:
     stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;
   - each choice is one number with a unit, the same unit for all four, to at most two decimal
     places, and a whole number where the unit is counted and never divided, such as an
-    inhalation or a capsule (`sumChoices`);
+    inhalation or a capsule; a tablet is counted in halves (`sumChoices`);
   - the sum comes to the marked answer exactly, with no rounding (`sumAnswer`).
 - In place of step 5, the checker model is shown the passage and the stem with no choices, and
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
