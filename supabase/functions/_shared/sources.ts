@@ -74,6 +74,9 @@ export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
   orderEntry: ['34068-7', '43678-2', '34069-5'],
 };
 
+// A calculation question is written from a label's doses alone: Dosage and Administration.
+export const SUM_SECTIONS: readonly string[] = ['34068-7'];
+
 type Page = { url: string; name: string; site: 'FDA' | 'CDC'; domain: BankDomain };
 
 // Government pages read as HTML, for what no label or rule states.
@@ -386,7 +389,7 @@ export function splVersion(xml: string): string | null {
 }
 
 /** The documents a domain is written from. */
-export function docsFor(domain: BankDomain): Doc[] {
+export function docsFor(domain: BankDomain, sums = false): Doc[] {
   const fromRules: Doc[] = rules
     .filter((rule) => rule.domain === domain)
     .map((rule) => ({
@@ -399,7 +402,7 @@ export function docsFor(domain: BankDomain): Doc[] {
         return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));
-  const codes = labelSections[domain] ?? [];
+  const codes = sums ? SUM_SECTIONS : (labelSections[domain] ?? []);
   const fromLabels: Doc[] = (codes.length === 0 ? [] : labels).map((label) => ({
     kind: 'label',
     sourceTitle: `${label.brand} label, DailyMed`,
@@ -417,14 +420,16 @@ export function docsFor(domain: BankDomain): Doc[] {
       sourceUrl: page.url,
       load: async (get) => webSections(await get(page.url, true), page.site),
     }));
-  return [...fromLabels, ...fromRules, ...fromPages];
+  return sums ? fromLabels : [...fromLabels, ...fromRules, ...fromPages];
 }
 
 function pick<T>(items: readonly T[], random: () => number): T {
   return items[Math.min(items.length - 1, Math.floor(random() * items.length))];
 }
 
-export type Loaded = { passages: Passage[]; unavailable: number };
+// A source that gave no passage: its title and what went wrong. An address or a status, never a key.
+export type Failed = { source: string; why: string };
+export type Loaded = { passages: Passage[]; unavailable: number; failed: Failed[] };
 
 /** Up to `count` passages for a domain, each from a different document. A source that fails is counted, not replaced. */
 export async function loadPassages(
@@ -432,6 +437,7 @@ export async function loadPassages(
   count: number,
   fetcher: typeof fetch,
   random: () => number,
+  sums = false,
 ): Promise<Loaded> {
   // Each address is fetched once a batch: every rule asks the eCFR for the same date.
   const fetched = new Map<string, Promise<string>>();
@@ -451,7 +457,7 @@ export async function loadPassages(
   };
   // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
   // many labels, and a batch of one passage is not always a rule.
-  const docs = docsFor(domain);
+  const docs = docsFor(domain, sums);
   const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
   const chosen: Doc[] = [];
   const start = Math.min(left.length - 1, Math.floor(random() * left.length));
@@ -460,7 +466,7 @@ export async function loadPassages(
     if (group.length > 0) chosen.push(...group.splice(Math.min(group.length - 1, Math.floor(random() * group.length)), 1));
   }
   const loaded = await Promise.all(
-    chosen.map(async (doc): Promise<Passage | null> => {
+    chosen.map(async (doc): Promise<Passage | Failed> => {
       try {
         const { version, sections } = await doc.load(get);
         const stretches = sections.flatMap((section) =>
@@ -468,13 +474,14 @@ export async function loadPassages(
             .filter((text) => text.length >= MIN_PASSAGE_CHARS)
             .map((text) => ({ heading: section.heading, text })),
         );
-        if (stretches.length === 0) return null;
+        if (stretches.length === 0) return { source: doc.sourceTitle, why: `no stretch of ${MIN_PASSAGE_CHARS} characters in ${sections.length} sections` };
         return { domain, sourceTitle: doc.sourceTitle, sourceUrl: doc.sourceUrl, sourceVersion: version, ...pick(stretches, random) };
-      } catch {
-        return null;
+      } catch (error) {
+        return { source: doc.sourceTitle, why: error instanceof Error ? error.message.slice(0, 200) : 'unknown' };
       }
     }),
   );
-  const passages = loaded.filter((p): p is Passage => p !== null);
-  return { passages, unavailable: chosen.length - passages.length };
+  const passages = loaded.filter((p): p is Passage => 'text' in p);
+  const failed = loaded.filter((p): p is Failed => 'why' in p);
+  return { passages, unavailable: failed.length, failed };
 }

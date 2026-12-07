@@ -1,6 +1,6 @@
 import { hasKey } from './auth.ts';
 import { parseRequest, runBatch } from './generate.ts';
-import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
+import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, solveFromSource, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
 import { loadPassages } from './sources.ts';
 import { supabaseStore } from './store.ts';
 
@@ -29,7 +29,7 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
   if (!(await hasKey(request.headers.get('authorization'), env('GENERATE_KEY')))) return json(401, { error: 'Not allowed' });
 
   const wanted = parseRequest(await request.json().catch(() => null));
-  if (wanted === null) return json(400, { error: 'Send a domain, and optionally passages (1 to 5), perPassage (1 to 3) and an id (a UUID)' });
+  if (wanted === null) return json(400, { error: 'Send a domain, and optionally passages (1 to 5), perPassage (1 to 3), an id (a UUID) and, for orderEntry alone, sums (true)' });
 
   const url = env('SUPABASE_URL');
   const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
@@ -57,8 +57,9 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
         dailyBatches,
         budgetMs: seconds * 1000,
         store: supabaseStore(url, serviceKey, tools.fetcher),
-        loadPassages: (domain, count) => loadPassages(domain, count, tools.fetcher, Math.random),
-        write: (passage, count) => writeQuestions(client, settings, passage, count),
+        loadPassages: (domain, count, sums) => loadPassages(domain, count, tools.fetcher, Math.random, sums),
+        write: (passage, count, sums) => writeQuestions(client, settings, passage, count, sums),
+        solve: (passage, stem) => solveFromSource(client, settings, passage, stem),
         check: (passage, question) => answerFromSource(client, settings, passage, question),
         supports: (passage, question) => supportsAnswer(client, settings, passage, question),
         useful: (domain, question) => judgeUseful(client, settings, domain, question),

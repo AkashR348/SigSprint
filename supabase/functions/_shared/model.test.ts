@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import type { Passage } from './bank.ts';
-import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
+import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, solveFromSource, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
 
 const passage: Passage = {
   domain: 'federal',
@@ -201,4 +201,53 @@ test('an API error fails without tokens; any other error is not swallowed', asyn
 
 test('an unknown provider is refused, never swapped for another', () => {
   expect(() => clientFor({ ...defaultSettings, provider: 'other' }, 'key')).toThrow('Unknown model provider "other"');
+});
+
+// What each written question must carry, as the schema sent demands it.
+const asked = (sent: Anthropic.MessageCreateParamsNonStreaming) =>
+  (sent.output_config?.format?.schema as { properties: { questions: { items: { required: string[] } } } });
+
+test('the calculation writer is sent the dosing passage and a schema that demands a sum', async () => {
+  const sum = { ...draft, sum: '20 * 15 / (24 / 8)' };
+  const { client, create } = fake(message(JSON.stringify({ questions: [sum] })));
+  const result = await writeQuestions(client, defaultSettings, { ...passage, domain: 'orderEntry' }, 2, true);
+
+  expect(result).toMatchObject({ ok: true, value: [sum] });
+  const sent = request(create);
+  expect(sent.messages[0].content).toContain('Write up to 2 calculation questions');
+  expect(sent.messages[0].content).toContain(`<passage>\n${passage.text}\n</passage>`);
+  expect(sent.system).toContain('"sum" is the arithmetic that gives the answer');
+  expect(sent.system).toContain('Every number in "sum" is one the stem gives');
+  expect(sent.system).toContain('Never use a household measure');
+  expect(sent.system).toContain('comes out exactly');
+  expect(sent.system).toContain('Never ask the student to choose or adjust a dose');
+  expect(asked(sent).properties.questions.items.required).toEqual(['stem', 'choices', 'answer', 'explanation', 'quote', 'sum']);
+});
+
+test('a question that is not a calculation is never asked for a sum', async () => {
+  const { client, create } = fake(message(JSON.stringify({ questions: [draft] })));
+  await writeQuestions(client, defaultSettings, passage, 1);
+  expect(asked(request(create)).properties.questions.items.required).toEqual(['stem', 'choices', 'answer', 'explanation', 'quote']);
+});
+
+test('the solver is sent the passage and the stem, with no choices and no answer, on the checker model', async () => {
+  const { client, create } = fake(message(JSON.stringify({ solvable: 'yes', value: 100 })));
+  const stem = 'Amoxicillin is dosed at 20 mg/kg/day in divided doses every 8 hours. How many mg is each dose for a child who weighs 15 kg?';
+  const result = await solveFromSource(client, { ...defaultSettings, checkerModel: 'checker-x' }, passage, stem);
+
+  expect(result).toEqual({ ok: true, value: 100, usage: { inputTokens: 900, outputTokens: 210 } });
+  const sent = request(create);
+  expect(sent.model).toBe('checker-x');
+  expect(sent.messages).toEqual([{ role: 'user', content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${stem}` }]);
+  expect(sent.system).toContain('without its answer choices');
+});
+
+test('a solver that cannot work it gives no number, and an answer that is not one is unreadable, never a number', async () => {
+  const solved = async (answer: unknown) => solveFromSource(fake(message(JSON.stringify(answer))).client, defaultSettings, passage, 'How many mg?');
+  // The 0 beside "no" is a placeholder, never read as the answer.
+  expect(await solved({ solvable: 'no', value: 0 })).toMatchObject({ ok: true, value: null });
+  expect(await solved({ solvable: 'yes', value: '100' })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await solved({ solvable: 'maybe', value: 100 })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await solved({ value: 100 })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await solved(null)).toMatchObject({ ok: false, reason: 'unreadable' });
 });

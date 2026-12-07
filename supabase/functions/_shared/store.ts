@@ -1,5 +1,6 @@
 import { SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
 import type { DropReason } from './check.ts';
+import type { SumDropReason } from './sum.ts';
 import type { ModelSettings, UsefulVerdict } from './model.ts';
 
 export type BatchTotals = {
@@ -14,6 +15,11 @@ export type BatchTotals = {
 // Every way a draft or a passage's writing can end without a stored question.
 export type Dropped =
   | DropReason
+  | SumDropReason
+  | 'solverRefused'
+  | 'solverFailed'
+  | 'solverUnclear'
+  | 'solverDisagreed'
   | 'notAnObject'
   | 'checkerDisagreed'
   | 'checkerUnclear'
@@ -37,9 +43,9 @@ export type Dropped =
 export type Store = {
   /** Questions a domain holds that are not retired. */
   liveCount(domain: BankDomain): Promise<number>;
-  /** False when a batch with this id already exists: the request was sent twice. */
   /** Batches started at or after `since`, whatever became of them. */
   batchesSince(since: Date): Promise<number>;
+  /** False when a batch with this id already exists: the request was sent twice. */
   startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
   /** The questions held from one source that are not retired, newest first, up to `SOURCE_LIMIT`. */
   questionsFrom(sourceUrl: string): Promise<Known[]>;
