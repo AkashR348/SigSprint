@@ -4,25 +4,28 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BankStatus } from '@/components/BankStatus';
 import { ChunkyButton } from '@/components/ChunkyButton';
 import { IconButton } from '@/components/IconButton';
 import { Segmented } from '@/components/Segmented';
 import { domains, type DomainId } from '@/content/domains';
-import { starterQuestions } from '@/content/starterQuestions';
 import { availableCount, defaultConfig, estimateMinutes, QUESTION_COUNTS, toParams, type TestConfig } from '@/lib/practice';
 import { pointsRule, setupSummary, shortNotice } from '@/lib/practiceText';
 import { useAnnounce } from '@/lib/useAnnounce';
+import { usePracticePool } from '@/lib/useBank';
 import { colors, edge as edges, fonts, minTouch, radius, space } from '@/theme/tokens';
 
 export default function PracticeSetupScreen() {
   const router = useRouter();
   const [config, setConfig] = useState<TestConfig>(defaultConfig);
   const chosen = config.domains;
-  const available = availableCount(starterQuestions, chosen);
+  // null until the phone's copy of the bank is read: the length of a test is not known before then, so none starts.
+  const pool = usePracticePool();
+  const available = pool === null ? null : availableCount(pool, chosen);
   // The test can only be as long as the questions there are for these topics.
-  const length = Math.min(config.count, available);
+  const length = available === null ? null : Math.min(config.count, available);
 
-  const notice = length < config.count && chosen.length > 0 ? shortNotice(available) : null;
+  const notice = available !== null && available < config.count && chosen.length > 0 ? shortNotice(available) : null;
   useAnnounce(notice);
 
   const toggle = (id: DomainId) => {
@@ -37,6 +40,8 @@ export default function PracticeSetupScreen() {
           <IconButton icon="chevron-back" label="Back" onPress={() => router.back()} />
           <Text accessibilityRole="header" style={styles.title}>Practice test</Text>
         </View>
+
+        <BankStatus />
 
         <View style={styles.group}>
           <Text style={styles.label}>TOPICS</Text>
@@ -103,12 +108,14 @@ export default function PracticeSetupScreen() {
           </Text>
         )}
         <Text style={styles.summary}>{pointsRule}</Text>
-        <Text accessibilityLiveRegion="polite" style={styles.summary}>
-          {setupSummary(length, chosen.length, config.timed ? estimateMinutes(length) : null)}
-        </Text>
+        {length !== null && (
+          <Text accessibilityLiveRegion="polite" style={styles.summary}>
+            {setupSummary(length, chosen.length, config.timed ? estimateMinutes(length) : null)}
+          </Text>
+        )}
         <ChunkyButton
           label="Start test"
-          disabled={length === 0}
+          disabled={length === null || length === 0}
           onPress={() => router.push({ pathname: '/practice/run', params: toParams(config) })}
         />
       </View>

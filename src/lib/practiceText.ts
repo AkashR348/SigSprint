@@ -14,6 +14,7 @@ export function shortNotice(available: number): string {
   return `Only ${plural(available, 'question is', 'questions are')} ready for these topics so far, so your test will have ${available}.`;
 }
 
+export const loadingQuestions = 'Loading questions…';
 export const setupBroken = "This test couldn't be set up. Go back and choose your topics again.";
 
 /** Said on the results when some answers could not be saved to progress. */

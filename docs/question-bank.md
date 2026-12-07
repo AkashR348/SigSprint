@@ -75,7 +75,7 @@ would never be closed and its tokens never recorded. A call already started stil
 so the budget is set well inside the platform's limit.
 
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
-live project with the next `npx supabase db push`.
+live project with the next `npx supabase db push --remote`.
 
 The source list is in `sources.ts`: the 24 labels the drug cards cite, and parts 1304, 1305, 1306
 and 1317 of 21 CFR. A new source is added there, and `sources.test.ts` holds it to a primary site.
@@ -109,9 +109,11 @@ Done once, after creating a free project at supabase.com.
 ```bash
 npx supabase login
 npx supabase link --project-ref <the project's ref>
-npx supabase db push
-npx supabase functions deploy generate
+npx supabase db push --remote
+npx supabase functions deploy generate --project-ref <the project's ref>
 ```
+
+Without `--remote`, `db push` looks for a database on the computer itself and fails to connect.
 
 If `functions deploy` asks for a `project_id`, add it to `supabase/config.toml`. `link` writes the
 project's details to `supabase/.temp`, which git ignores.
@@ -164,9 +166,41 @@ A published question later found wrong is retired by its id alone:
 update questions set status = 'retired' where id = '<id>';
 ```
 
+## How the app reads it
+
+The app carries the project's address and its publishable key in `src/lib/bankConfig.ts`. That key
+is meant to be public: the database lets it read `published` questions and nothing else. A test
+fails any key there that is not a publishable one. With no key the app never calls the bank.
+
+- **When.** At launch and each time the app comes back to the front, `syncBank` checks whether
+  today's check was made. If not, it first asks for the bank's fingerprint: how many questions are
+  published and when one last changed, in one small request. Only if that differs from the one
+  saved with the phone's copy does it download every published question. One finished check a day;
+  a failed one is tried again at the next open. Without this, every phone would download the whole
+  bank daily, and about 150 daily users of a 1,500-question bank would use up the free plan's
+  5 GB of monthly egress.
+- **Paging.** Rows come in id order, each request starting after the last id seen, until a request
+  comes back empty. A row published or retired during the download shifts nothing, a row sent
+  twice is kept once, and a server limit below 1,000 rows a request still gives the whole bank.
+- **What is sent.** The app sends nothing about the user: every phone makes the same requests.
+  Supabase sees the IP address of each request, as any server does.
+- **What is kept.** A row is kept only if `toQuestion` accepts it: a known topic, four distinct
+  choices, an answer among them, an explanation, an https source on DailyMed or the eCFR, and no
+  text longer than the bank allows. Rows are saved by topic in parts of 200, because Android
+  refuses one very large entry, and read through the same check at the next launch. A download
+  replaces the whole set, so a question retired on the server leaves the phone. The copy is only a
+  copy: if a part cannot be read, the rest is still used, the copy is not called checked, and it is
+  downloaded again.
+- **Where it shows.** A practice test draws from the questions that ship in the app plus the
+  downloaded ones, leaving out a downloaded question whose stem a shipped one already has; the
+  mock exam uses only the ones that ship. The practice setup screen has one line: how many
+  questions are on the phone and that today's check was made, that a download is running, or that
+  the check failed and what is still there. A test cannot start until the phone's copy is read.
+- **Index.** `20261207000000_published_index.sql` adds an index for the download's query. It
+  reaches the live project with the next `npx supabase db push --remote`.
+
 ## Not built yet
 
-- The app does not read the bank; that is the next change.
 - The weekly top-up is not scheduled. It waits for the pilot's cost and pass rate, because it spends
   money with nobody watching. It will be a `pg_cron` job that calls the function once per domain.
 - Whether later batches publish on their own is decided from the pilot's pass rate. Until then

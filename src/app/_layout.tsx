@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { loadProgress } from '@/lib/progressStore';
+import { useBankSync } from '@/lib/useBank';
 import { useReminderSync } from '@/lib/useReminders';
 import { colors } from '@/theme/tokens';
 
@@ -22,6 +23,8 @@ export default function RootLayout() {
   }, []);
 
   useReminderSync();
+  // The bank is checked at launch, at most once a day.
+  useBankSync();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
