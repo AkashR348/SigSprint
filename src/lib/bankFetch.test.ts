@@ -35,6 +35,8 @@ test.each([
   ['an empty stem', { stem: '  ' }],
   ['a stem longer than the bank allows', { stem: 'a'.repeat(401) }],
   ['a text-direction character in the stem', { stem: 'How long must an executed DEA Form 222 be kept?\u202E' }],
+  ['an Arabic letter mark in the explanation', { explanation: 'The rule says 2 years.\u061C' }],
+  ['a tag character in the stem', { stem: 'How long must an executed DEA Form 222 be kept?\u{E0041}' }],
   ['a zero-width character in a choice', { choices: ['1 year', '2\u200B years', '5 years', '7 years'] }],
   ['a control character in the source address', { source_url: 'https://www.ecfr.gov/current/\u0000title-21' }],
   ['three choices', { choices: ['1 year', '2 years', '5 years'] }],

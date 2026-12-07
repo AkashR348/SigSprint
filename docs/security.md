@@ -1,7 +1,7 @@
 # Security
 
 What protects SigSprint, where each protection lives, and what a person still has to do by hand.
-The rules themselves are in `CLAUDE.md` (5, 6, 9, 13, 14 and 15).
+The rules themselves are in `CLAUDE.md` (5, 6, 9 and 13 to 17).
 
 ## What there is to protect
 
@@ -13,14 +13,15 @@ The rules themselves are in `CLAUDE.md` (5, 6, 9, 13, 14 and 15).
 | The question bank | Supabase tables | Row level security and column grants; see below. |
 | A student's progress | The phone only | No account and no upload. It holds no personal detail: answers, points, days studied, a plan. |
 
-The app's address for the bank and its publishable key are public by design. GitHub's secret
-scanning and push protection are on for the repository.
+The app's address for the bank and its publishable key are public by design.
 
 ## The database
 
 The app's key (`anon`, and `authenticated` should an account ever exist) can read the downloaded
-columns of `published` questions. It cannot read a pending or retired question, the quote, the
-batch record, or any table or column added later without a grant; it cannot write anything.
+columns of `published` questions, with the source's version. It cannot read a pending or retired question, the quote, the
+batch record, or any table, column or function a later migration adds without a grant; it cannot
+write anything. Migrations run as `postgres`; a table made by hand in the dashboard runs as another
+role and is not covered, so tables are added only by migration.
 `supabase/tests/run.sh` proves each of these on an empty database in CI.
 
 New user sign-ups are turned off in the project's dashboard, since the app has no accounts. That
@@ -29,7 +30,7 @@ switch is not in a migration, so it is checked by looking.
 ## The generate function
 
 - It answers only a POST that carries `GENERATE_KEY`; the key is checked before the body is read.
-- Its only outside calls go to fixed addresses on DailyMed, the eCFR and the model provider. No
+- Its only outside calls go to the fixed addresses in `sources.ts` and to the model provider. No
   address comes from a request, and each source fetch has a time limit.
 - Text from a source or a model is never trusted as an instruction: every prompt says so, a draft is
   kept only if its quote is in the source word for word, and every stored question waits as
@@ -40,7 +41,7 @@ switch is not in a migration, so it is checked by looking.
 ## The app
 
 - Downloaded rows are treated as untrusted: `toQuestion` keeps one only if every field is the
-  right kind and size and its source is an `https` address on DailyMed or the eCFR, so the one link
+  right kind and size and its source is an `https` address on a site in its list, so the one link
   the app opens cannot be pointed elsewhere.
 - Values that arrive in a link into the app (`sigsprint://…`) are matched against known choices
   before use; an unknown one shows the "couldn't set up" screen.
@@ -55,10 +56,21 @@ switch is not in a migration, so it is checked by looking.
 - `npm audit` reports nothing. Three `overrides` in `package.json` lift `glob`, `minimatch` and
   `test-exclude`, used only by the test and build tools, past versions with known flaws. When the
   tools that need them catch up, an override that no longer changes anything is removed.
-- Every workflow action is pinned to a commit, runs with read-only access, and keeps no credentials
-  after checkout. Dependabot proposes new pins for actions and fixes for flawed packages.
+- Every workflow action is pinned to a commit and keeps no credentials after checkout. Workflows
+  can only read the code, but for CodeQL, which may also write its findings to the Security tab.
 - CodeQL scans the TypeScript and the workflows on every pull request and once a week.
-- `main` refuses force pushes and deletion, and a pull request merges only after CI passes.
+- `.github/dependabot.yml` has Dependabot propose new pins for the actions. Its fixes for flawed
+  packages come from a repository setting, below, not from that file.
+
+## Repository settings
+
+Set by hand on GitHub, under the repository's Settings, and checked by looking; nothing in the
+repository can turn them on.
+
+- Advanced Security: secret scanning with push protection, Dependabot alerts, Dependabot security
+  updates, and private vulnerability reporting, which `SECURITY.md` points to.
+- Branches: `main` requires a pull request and the check `Lint, type check and tests`, with no
+  bypass, no force pushes and no deletion.
 
 ## Accepted and open
 

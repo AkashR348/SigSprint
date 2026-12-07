@@ -39,6 +39,7 @@ from unnest(array['pending', 'published', 'retired']) as status;
 
 -- A table a later migration adds, with no grant of its own.
 create table public.added_later (id integer primary key);
+create function public.added_later_too() returns integer language sql as 'select 1';
 
 do $$
 declare
@@ -75,6 +76,8 @@ begin
       pg_temp.as_role(app, 'select public.touch_updated_at()'), 'refused');
     perform pg_temp.expect(app || ' reads a table added later',
       pg_temp.as_role(app, 'select id from public.added_later'), 'refused');
+    perform pg_temp.expect(app || ' calls a function added later',
+      pg_temp.as_role(app, 'select public.added_later_too()'), 'refused');
   end loop;
 
   -- The generate function's role is not held back by any of it.
@@ -95,6 +98,12 @@ begin
   end if;
 end;
 $$;
+
+-- A source on each primary site is stored.
+insert into public.questions (domain, stem, choices, answer, explanation, source_title, source_url, quote, batch_id)
+select 'safety', 'A question whose source is on ' || host || '?', '["a", "b", "c", "d"]', 0, 'e', 't', 'https://' || host || '/x', 'q',
+       '00000000-0000-4000-8000-000000000001'
+from unnest(array['dailymed.nlm.nih.gov', 'www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']) as host;
 
 -- A source on any other site is refused by the table itself.
 do $$

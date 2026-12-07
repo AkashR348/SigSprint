@@ -112,14 +112,15 @@ this SDK; read it before touching an Expo or React Native API.
     `bankText.test.ts`, `PracticeSetupScreen.test.tsx` and `PracticeRunScreen.test.tsx` assert
     each. The rest is in `docs/question-bank.md`.
 
-15. **Nothing outside the repository is trusted by name.** A workflow action is pinned to a commit,
-    never a tag, and a workflow asks for no permission past reading the code unless a comment says
-    why. `npm audit` stays clean: a flaw in a package is fixed by an update or an `overrides` entry
-    in `package.json`, and one with no fix is written down in `docs/security.md`. The app asks the
-    phone for no permission it does not use (`blockedPermissions` in `app.json`). The `Package
-    audit` workflow checks the packages weekly and on any change to them, and code scanning reads
-    every pull request; nothing but review checks the pins or the permissions. The rest is in
-    `docs/security.md`.
+15. **A workflow trusts no action by name.** Each is pinned to a commit, since a tag can be moved to
+    other code, and a workflow asks for no permission past reading the code unless a comment says
+    why. Code scanning reads the workflows on every pull request; nothing but review checks the pins.
+16. **`npm audit` stays clean.** A flaw in a package is fixed by an update or an `overrides` entry
+    in `package.json`, and one with no fix is written down in `docs/security.md`. The `Package
+    audit` workflow checks weekly and on any change to the packages.
+17. **The app asks the phone for no permission it does not use.** What Expo adds by default and the
+    app never needs is listed under `blockedPermissions` in `app.json`; nothing but generating the
+    Android manifest checks it. The rest of how the project is kept safe is in `docs/security.md`.
 
 ## Layout
 

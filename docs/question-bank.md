@@ -11,9 +11,9 @@ what was dropped and why, and the tokens it used. The app never sees that table.
 
 A question is `pending` when it is stored, `published` once it has been read against its source, and
 `retired` if it is found wrong. Row level security lets the app's publishable key read `published`
-rows and nothing else, and of those rows only the columns it downloads or filters on: a column
+rows and nothing else, and of those rows only what a question shows or the download filters on: a column
 added later is closed until a migration grants it, and so is a table. The table itself refuses a
-source that is not on DailyMed or the eCFR. Only the generate function writes, with the service
+source that is not on a primary site the function may read; a new site is added there by migration. Only the generate function writes, with the service
 role key, which exists only inside Supabase.
 
 `supabase/tests/run.sh` applies every migration to an empty database and tries each of these as the
@@ -143,12 +143,14 @@ or so that survive; a domain that comes out short gets one more call. Each call 
 batch's totals.
 
 The key is read from `.env.local`, which git ignores, so it is never typed into the terminal or
-kept in its history. That file holds one line, `GENERATE_KEY=…`, the same string as the dashboard's:
+kept in its history. That file holds one line, `GENERATE_KEY=…`, the same string as the dashboard's.
+The header reaches `curl` on its input, not in its arguments, where another program on the
+computer could read it. On Windows this runs in Git Bash, which comes with Git:
 
 ```bash
-set -a; . ./.env.local; set +a
-curl -X POST https://<ref>.supabase.co/functions/v1/generate \
-  -H "Authorization: Bearer $GENERATE_KEY" -H "Content-Type: application/json" \
+. ./.env.local
+printf 'header = "Authorization: Bearer %s"\n' "$GENERATE_KEY" | curl -K - -X POST \
+  https://<ref>.supabase.co/functions/v1/generate -H "Content-Type: application/json" \
   -d '{"domain":"medications","passages":5,"perPassage":2}'
 ```
 

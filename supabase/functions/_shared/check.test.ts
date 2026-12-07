@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import type { Draft } from './bank.ts';
-import { asksNegative, checkDraft, normalise, shuffleChoices, stemKey } from './check.ts';
+import { asksNegative, checkDraft, normalise, shuffleChoices, stemKey, UNSEEN } from './check.ts';
 
 const passage =
   'A prescription for a controlled substance listed in Schedule II may not be refilled. Prescriptions for Schedule III or IV substances may be refilled up to five times within six months after the date of issue.';
@@ -40,6 +40,9 @@ test.each([
   ['a stem too short to be a question', { stem: 'Refills?' }],
   ['no explanation', { explanation: '' }],
   ['a text-direction character in the stem', { stem: `${good.stem}\u202E` }],
+  ['an Arabic letter mark in the stem', { stem: `${good.stem}\u061C` }],
+  ['a tag character in the stem', { stem: `${good.stem}\u{E0041}` }],
+  ['a variation selector in a choice', { choices: ['No refills', 'One refill\uFE0F', 'Five refills', 'Two refills'] }],
   ['a zero-width character in a choice', { choices: ['No refills', 'One\u200B refill', 'Five refills', 'Two refills'] }],
   ['a control character in the explanation', { explanation: `${good.explanation}\u0007` }],
 ])('%s is the wrong shape', (_, change) => {
@@ -133,4 +136,13 @@ test('shuffling moves the answer with its choice', () => {
   expect([...shuffled.choices].sort()).toEqual([...good.choices].sort());
   expect(shuffled.choices).not.toEqual(good.choices);
   expect(shuffled.choices[shuffled.answer]).toBe('No refills');
+});
+
+test('the phone refuses the same unseen characters as the server', () => {
+  const phone = readFileSync(join(__dirname, '../../../src/lib/bankFetch.ts'), 'utf8');
+  expect(phone).toContain(`const UNSEEN = /${UNSEEN.source}/;`);
+});
+
+test('a tab, a line break and ordinary accented or Greek letters are not unseen', () => {
+  expect(UNSEEN.test('5 mg\tonce daily\nwith food: caf\u00e9, \u00b5g, \u03b2-blocker, 2\u00a0mL')).toBe(false);
 });
