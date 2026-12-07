@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Versions follow the Expo SDK, so only fixes for known flaws are proposed: a limit of 0 stops the rest.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  # Keeps the pinned commits of the workflow actions current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
