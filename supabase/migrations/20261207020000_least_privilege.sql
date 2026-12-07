@@ -11,6 +11,7 @@ alter default privileges for role postgres in schema public revoke all on functi
 -- Postgres lets everyone run a new function, and that default can be withdrawn only for every schema at once.
 alter default privileges for role postgres revoke execute on functions from public;
 
--- Rule 7 held by the database too: a question's source is on a primary site the generate function may read.
+-- Rule 7 held by the database too: a source is on an approved primary site. The outer bound: `sources.ts` and
+-- the app's `toQuestion` each list the sites in use, and may list fewer.
 alter table public.questions add constraint questions_source_primary
   check (source_url ~ '^https://(dailymed\.nlm\.nih\.gov|www\.ecfr\.gov|www\.fda\.gov|www\.cdc\.gov)/');

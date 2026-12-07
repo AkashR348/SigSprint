@@ -41,6 +41,7 @@ test.each([
   ['no explanation', { explanation: '' }],
   ['a text-direction character in the stem', { stem: `${good.stem}\u202E` }],
   ['an Arabic letter mark in the stem', { stem: `${good.stem}\u061C` }],
+  ['a Hangul filler in the stem', { stem: `${good.stem}\u3164` }],
   ['a tag character in the stem', { stem: `${good.stem}\u{E0041}` }],
   ['a variation selector in a choice', { choices: ['No refills', 'One refill\uFE0F', 'Five refills', 'Two refills'] }],
   ['a zero-width character in a choice', { choices: ['No refills', 'One\u200B refill', 'Five refills', 'Two refills'] }],

@@ -13,7 +13,9 @@ A question is `pending` when it is stored, `published` once it has been read aga
 `retired` if it is found wrong. Row level security lets the app's publishable key read `published`
 rows and nothing else, and of those rows only what a question shows or the download filters on: a column
 added later is closed until a migration grants it, and so is a table. The table itself refuses a
-source that is not on a primary site the function may read; a new site is added there by migration. Only the generate function writes, with the service
+source that is not on an approved primary site (DailyMed, the eCFR, www.fda.gov, www.cdc.gov). That is
+the outer bound: `sources.ts` and the app's `toQuestion` list the sites in use, and a new one is
+added in all three. Only the generate function writes, with the service
 role key, which exists only inside Supabase.
 
 `supabase/tests/run.sh` applies every migration to an empty database and tries each of these as the
