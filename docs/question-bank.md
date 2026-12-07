@@ -11,8 +11,14 @@ what was dropped and why, and the tokens it used. The app never sees that table.
 
 A question is `pending` when it is stored, `published` once it has been read against its source, and
 `retired` if it is found wrong. Row level security lets the app's publishable key read `published`
-rows and nothing else. Only the generate function writes, with the service role key, which exists
-only inside Supabase.
+rows and nothing else, and of those rows only the columns it downloads or filters on: a column
+added later is closed until a migration grants it, and so is a table. The table itself refuses a
+source that is not on DailyMed or the eCFR. Only the generate function writes, with the service
+role key, which exists only inside Supabase.
+
+`supabase/tests/run.sh` applies every migration to an empty database and tries each of these as the
+app's key would; CI runs it. It needs only a Postgres server, not Supabase:
+`PSQL="psql -h localhost -U postgres" supabase/tests/run.sh`.
 
 ## How a batch runs
 
@@ -104,7 +110,9 @@ Done once, after creating a free project at supabase.com.
 1. In the Claude Console, set a monthly spend limit on the API key's workspace before anything runs.
 2. In the Supabase dashboard, under Edge Functions, Secrets, add `ANTHROPIC_API_KEY` and
    `GENERATE_KEY`. Typed into a terminal instead, a key is kept in the shell's history file.
-3. From a computer with the repository:
+3. In the dashboard, under Authentication, Sign In / Providers, turn off "Allow new users to sign
+   up". The app has no accounts, and the publishable key could otherwise be used to create some.
+4. From a computer with the repository:
 
 ```bash
 npx supabase login
@@ -134,9 +142,13 @@ That is 86 drafts in close to the exam's shares. The checks drop some, so the pi
 or so that survive; a domain that comes out short gets one more call. Each call answers with its
 batch's totals.
 
+The key is read from `.env.local`, which git ignores, so it is never typed into the terminal or
+kept in its history. That file holds one line, `GENERATE_KEY=…`, the same string as the dashboard's:
+
 ```bash
+set -a; . ./.env.local; set +a
 curl -X POST https://<ref>.supabase.co/functions/v1/generate \
-  -H "Authorization: Bearer <GENERATE_KEY>" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $GENERATE_KEY" -H "Content-Type: application/json" \
   -d '{"domain":"medications","passages":5,"perPassage":2}'
 ```
 

@@ -39,6 +39,9 @@ test.each([
   ['an empty choice', { choices: ['No refills', ' ', 'Five refills', 'Two refills'] }],
   ['a stem too short to be a question', { stem: 'Refills?' }],
   ['no explanation', { explanation: '' }],
+  ['a text-direction character in the stem', { stem: `${good.stem}\u202E` }],
+  ['a zero-width character in a choice', { choices: ['No refills', 'One\u200B refill', 'Five refills', 'Two refills'] }],
+  ['a control character in the explanation', { explanation: `${good.explanation}\u0007` }],
 ])('%s is the wrong shape', (_, change) => {
   expect(checkDraft({ ...good, ...change }, passage, none)).toBe('shape');
 });

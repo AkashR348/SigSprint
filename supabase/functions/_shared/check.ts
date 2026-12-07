@@ -55,8 +55,12 @@ function choiceKey(choice: string): string {
   return normalise(choice).replace(/^[\s"'(]+|[\s"').,;:!?]+$/g, '');
 }
 
+// Control, zero-width and text-direction characters: a reader checking a question cannot see them.
+// `src/lib/bankFetch.ts` refuses the same set on the phone.
+export const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/;
+
 function isText(value: unknown, min: number, max: number): value is string {
-  return typeof value === 'string' && value.trim().length >= min && value.length <= max;
+  return typeof value === 'string' && value.trim().length >= min && value.length <= max && !UNSEEN.test(value);
 }
 
 /** Why a draft is dropped, or null if it passes every check code can make. */

@@ -21,7 +21,11 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // The bank's own limits on a stem and an explanation, and generous ones where it sets none.
 const MAX = { stem: 400, explanation: 600, choice: 300, title: 300, url: 500 };
 
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= max;
+// Control, zero-width and text-direction characters, as the server's `check.ts` refuses them: none can be seen on screen.
+const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u200B-\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/;
+
+const text = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max && !UNSEEN.test(value);
 
 function primarySource(url: unknown): url is string {
   if (!text(url, MAX.url) || !url.startsWith('https://')) return false;

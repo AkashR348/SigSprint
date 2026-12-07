@@ -41,7 +41,7 @@ const ecfr = ecfrFor('1306');
 const titles = JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }, { number: 21, up_to_date_as_of: '2026-11-27' }] });
 
 function serving(pages: Record<string, string>) {
-  return jest.fn(async (input: RequestInfo | URL) => {
+  return jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     const body = pages[String(input)];
     return body === undefined ? new Response('gone', { status: 404 }) : new Response(body);
   });
@@ -106,6 +106,8 @@ test('a label passage is its own drug\u2019s text, from the sections its domain 
     expect(p.text).toContain(`starting dosage of ${label?.brand} is 10 mg to 20 mg once daily`);
   }
   expect(fetcher.mock.calls.map((c) => String(c[0])).sort()).toEqual(passages.map((p) => labelXml(p.sourceUrl.split('setid=')[1])).sort());
+  // Every fetch carries a time limit, so a source that hangs is given up on.
+  for (const call of fetcher.mock.calls) expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
 });
 
 test('a label that states no version has none, not a made-up one', () => {

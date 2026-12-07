@@ -8,6 +8,11 @@
     "scheme": "sigsprint",
     "userInterfaceStyle": "light",
     "android": {
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#0A7C5F",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -95,8 +95,9 @@ this SDK; read it before touching an Expo or React Native API.
     always closed with the tokens it spent, even when it fails, and starts no new call past its
     time budget. `check.test.ts`,
     `generate.test.ts`, `model.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
-    assert each; nothing but reading the migration checks the database rules, and only a pilot
-    read by a person checks the model's judgement. The rest is in `docs/question-bank.md`.
+    assert each; `supabase/tests/run.sh` applies the migrations to an empty database in CI and
+    tries the database rules as the app's key would, and only a pilot read by a person checks the
+    model's judgement. The rest is in `docs/question-bank.md`.
 
 14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
     It is read and written only through `src/lib/bankStore.ts`; lint (`no-restricted-imports`)
@@ -111,6 +112,15 @@ this SDK; read it before touching an Expo or React Native API.
     `bankText.test.ts`, `PracticeSetupScreen.test.tsx` and `PracticeRunScreen.test.tsx` assert
     each. The rest is in `docs/question-bank.md`.
 
+15. **Nothing outside the repository is trusted by name.** A workflow action is pinned to a commit,
+    never a tag, and a workflow asks for no permission past reading the code unless a comment says
+    why. `npm audit` stays clean: a flaw in a package is fixed by an update or an `overrides` entry
+    in `package.json`, and one with no fix is written down in `docs/security.md`. The app asks the
+    phone for no permission it does not use (`blockedPermissions` in `app.json`). The `Package
+    audit` workflow checks the packages weekly and on any change to them, and code scanning reads
+    every pull request; nothing but review checks the pins or the permissions. The rest is in
+    `docs/security.md`.
+
 ## Layout
 
 | Path | What it is |
@@ -121,7 +131,7 @@ this SDK; read it before touching an Expo or React Native API.
 | `src/content` | Exam facts: domains, weights, mock exam shape, and the starter questions, drug cards, boxed warning cards and sig codes that ship in the app. |
 | `src/lib` | Pure logic and hooks. Logic that can be a pure function is one, with a test beside it. |
 | `src/theme` | Design tokens. |
-| `supabase` | The question bank's backend: `migrations` for its tables, `functions/generate` for the function Supabase runs, and `functions/_shared` for its logic, each with a test beside it. Relative imports there end in `.ts`, as Deno needs, and `functions/tsconfig.json` keeps `Deno` known only there; `npm run typecheck` checks both projects. |
+| `supabase` | The question bank's backend: `migrations` for its tables, `tests` for the check of their access rules, `functions/generate` for the function Supabase runs, and `functions/_shared` for its logic, each with a test beside it. Relative imports there end in `.ts`, as Deno needs, and `functions/tsconfig.json` keeps `Deno` known only there; `npm run typecheck` checks both projects. |
 
 ## Checks
 

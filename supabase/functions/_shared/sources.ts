@@ -48,6 +48,8 @@ export const labelSections: Record<Exclude<BankDomain, 'federal'>, readonly stri
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
 export const PASSAGE_CHARS = 8000;
+// A source that hangs is given up on, so it cannot hold a batch to the platform's own limit.
+export const SOURCE_TIMEOUT_MS = 20000;
 const MIN_PASSAGE_CHARS = 200;
 
 export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setid}`;
@@ -178,7 +180,7 @@ export async function loadPassages(
   const fetched = new Map<string, Promise<string>>();
   const get: Get = (url) => {
     const read = async () => {
-      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' } });
+      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json' }, signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS) });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
       return response.text();
     };
