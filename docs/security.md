@@ -24,6 +24,9 @@ write anything. Migrations run as `postgres`; a table made by hand in the dashbo
 role and is not covered, so tables are added only by migration.
 `supabase/tests/run.sh` proves each of these on an empty database in CI.
 
+The phone leaves out a row holding a character that cannot be seen. `supabase/tests/unseen-rows.sql`
+is a read-only query for the live bank that lists any such row, to run before questions are published.
+
 New user sign-ups are turned off in the project's dashboard, since the app has no accounts. That
 switch is not in a migration, so it is checked by looking.
 
