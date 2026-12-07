@@ -82,9 +82,11 @@ Done once, after creating a free project at supabase.com.
 ```bash
 npx supabase login
 npx supabase link --project-ref <the project's ref>
-npx supabase db push
-npx supabase functions deploy generate
+npx supabase db push --remote
+npx supabase functions deploy generate --project-ref <the project's ref>
 ```
+
+Without `--remote`, `db push` looks for a database on the computer itself and fails to connect.
 
 If `functions deploy` asks for a `project_id`, add it to `supabase/config.toml`. `link` writes the
 project's details to `supabase/.temp`, which git ignores.
@@ -137,9 +139,28 @@ A published question later found wrong is retired by its id alone:
 update questions set status = 'retired' where id = '<id>';
 ```
 
+## How the app reads it
+
+The app carries the project's address and its publishable key in `src/lib/bankConfig.ts`. That key
+is meant to be public: the database lets it read `published` questions and nothing else. A test
+fails any key there that is not a publishable one. With no key the app never calls the bank.
+
+- **When.** At launch and each time the app comes back to the front, `syncBank` checks whether
+  today's download was made. If not, it asks for every published question, 1,000 a request. One
+  finished download a day; a failed one is tried again at the next open. Nothing about the phone or
+  its user is sent: the request is the same for everyone.
+- **What is kept.** A row is kept only if `toQuestion` accepts it: a known topic, four distinct
+  choices, an answer among them, an explanation, and an https source on DailyMed or the eCFR. Rows
+  are saved one entry per topic, and read through the same check at the next launch. A download
+  replaces the whole set, so a question retired on the server leaves the phone. The copy is only a
+  copy: one that cannot be read is treated as none and downloaded again.
+- **Where it shows.** A practice test draws from the questions that ship in the app plus the
+  downloaded ones; the mock exam uses only the ones that ship. The practice setup screen has one
+  line: how many questions are on the phone and that today's check was made, that a download is
+  running, or that the check failed and what is still there.
+
 ## Not built yet
 
-- The app does not read the bank; that is the next change.
 - The weekly top-up is not scheduled. It waits for the pilot's cost and pass rate, because it spends
   money with nobody watching. It will be a `pg_cron` job that calls the function once per domain.
 - Whether later batches publish on their own is decided from the pilot's pass rate. Until then

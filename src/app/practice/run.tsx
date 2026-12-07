@@ -6,16 +6,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChunkyButton } from '@/components/ChunkyButton';
 import { PracticeRunner } from '@/components/PracticeRunner';
-import { starterQuestions } from '@/content/starterQuestions';
-import { fromParams, pickQuestions } from '@/lib/practice';
+import type { Question } from '@/content/questions';
+import { fromParams, pickQuestions, type TestConfig } from '@/lib/practice';
 import { setupBroken } from '@/lib/practiceText';
+import { usePracticePool } from '@/lib/useBank';
 import { colors, fonts, space } from '@/theme/tokens';
+
+type Leave = { onLeave: () => void; onNewTest: () => void };
+
+function Broken({ onNewTest }: Pick<Leave, 'onNewTest'>) {
+  return (
+    <View style={styles.broken}>
+      <Text accessibilityRole="header" style={styles.text}>{setupBroken}</Text>
+      <ChunkyButton label="Back" onPress={onNewTest} />
+    </View>
+  );
+}
+
+function Drawn({ pool, config, ...leave }: { pool: readonly Question[]; config: TestConfig } & Leave) {
+  // Drawn once, so a redraw or a download never reshuffles a test in progress.
+  const [questions] = useState(() => pickQuestions(pool, config));
+  if (questions.length === 0) return <Broken onNewTest={leave.onNewTest} />;
+  return <PracticeRunner questions={questions} config={config} {...leave} />;
+}
 
 export default function PracticeRunScreen() {
   const router = useRouter();
   const config = fromParams(useLocalSearchParams());
-  // Drawn once, so a redraw never reshuffles a test in progress.
-  const [questions] = useState(() => (config === null ? [] : pickQuestions(starterQuestions, config)));
+  // null until the phone's copy of the bank is read; the draw waits for it, so it is made from every question there.
+  const pool = usePracticePool();
   // Goes back to the setup screen if it is underneath, and opens it if it is not.
   const newTest = () => router.dismissTo('/practice/setup');
 
@@ -23,13 +42,10 @@ export default function PracticeRunScreen() {
     <SafeAreaView style={styles.screen}>
       {/* No swipe back: leaving a test goes through the question the close button asks. */}
       <Stack.Screen options={{ gestureEnabled: false }} />
-      {config === null || questions.length === 0 ? (
-        <View style={styles.broken}>
-          <Text accessibilityRole="header" style={styles.text}>{setupBroken}</Text>
-          <ChunkyButton label="Back" onPress={newTest} />
-        </View>
+      {config === null ? (
+        <Broken onNewTest={newTest} />
       ) : (
-        <PracticeRunner questions={questions} config={config} onLeave={() => router.dismissTo('/')} onNewTest={newTest} />
+        pool !== null && <Drawn pool={pool} config={config} onLeave={() => router.dismissTo('/')} onNewTest={newTest} />
       )}
     </SafeAreaView>
   );

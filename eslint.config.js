@@ -3,7 +3,7 @@ const expoConfig = require('eslint-config-expo/flat');
 
 const storage = {
   name: '@react-native-async-storage/async-storage',
-  message: 'Saved progress goes through src/lib/progressStore.ts (CLAUDE.md rule 9).',
+  message: 'The phone is written through src/lib/progressStore.ts (rule 9) or src/lib/bankStore.ts (rule 14).',
 };
 const notifications = {
   name: 'expo-notifications',
@@ -21,8 +21,8 @@ module.exports = defineConfig([
   expoConfig,
   { ignores: ['dist/*', '.expo/*'] },
   oneWayIn,
-  // The store, the reminder module and the model module are each the only way to what they wrap.
-  { files: ['src/lib/progressStore.ts'], rules: { 'no-restricted-imports': ['error', { paths: [notifications, modelSdk] }] } },
+  // The stores, the reminder module and the model module are each the only way to what they wrap.
+  { files: ['src/lib/progressStore.ts', 'src/lib/bankStore.ts'], rules: { 'no-restricted-imports': ['error', { paths: [notifications, modelSdk] }] } },
   { files: ['src/lib/reminder.ts'], rules: { 'no-restricted-imports': ['error', { paths: [storage, modelSdk] }] } },
   {
     files: ['supabase/functions/_shared/model.ts'],

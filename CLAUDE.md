@@ -2,8 +2,8 @@
 
 SigSprint is a free iOS and Android study app for the PTCB's PTCE exam, built with Expo and
 TypeScript. It has no accounts: progress lives on the phone. Questions come from a pre-generated,
-source-checked bank served by a small Supabase backend; until that exists, a starter set ships in
-the app (`src/content/starterQuestions.ts`). `AGENTS.md` holds Expo's own rules for
+source-checked bank served by a small Supabase backend, downloaded onto the phone; a starter set
+also ships in the app (`src/content/starterQuestions.ts`). `AGENTS.md` holds Expo's own rules for
 this SDK; read it before touching an Expo or React Native API.
 
 ## How to edit this file
@@ -56,7 +56,7 @@ this SDK; read it before touching an Expo or React Native API.
    is saved. A damaged save is replaced only by `startFresh`, and only once a copy of it is on the
    phone; `progressStore.test.ts` asserts each. The screen asks before calling it, and waits while
    it runs; `SaveNotice.test.tsx` asserts that. Recovering a backup and the flashcard schedule are in
-   `docs/saved-progress.md`.
+   `docs/saved-progress.md`. The storage package has one other user, the bank's copy in rule 14.
 10. **A mock exam is saved as it goes and counted once.** Every answer is written to saved
     progress as it is tapped; points, the daily count and the result row are added in one write
     when it ends, and a quit exam counts nothing. Its score estimate is always labelled an
@@ -91,6 +91,16 @@ this SDK; read it before touching an Expo or React Native API.
     `check.test.ts`, `generate.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
     assert each; nothing but reading the migration checks the database rules. The rest is in
     `docs/question-bank.md`.
+
+14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
+    It is read and written only through `src/lib/bankStore.ts`; lint (`no-restricted-imports`)
+    fails an import of the storage package anywhere but the two stores. The app carries only the
+    publishable key (`src/lib/bankConfig.ts`); `bankConfig.test.ts` fails any other kind. A
+    downloaded row is shown only if `toQuestion` accepts it, with a source on DailyMed or the eCFR.
+    One finished download a day replaces the whole set; a failed one keeps what was there and is
+    shown as failed, never as checked. A practice test is drawn only once the copy is read.
+    `bankFetch.test.ts`, `bankStore.test.ts`, `bankText.test.ts`, `PracticeSetupScreen.test.tsx`
+    and `PracticeRunScreen.test.tsx` assert each. The rest is in `docs/question-bank.md`.
 
 ## Layout
 
