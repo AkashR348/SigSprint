@@ -15,7 +15,7 @@ const SHOUTED = ['NOT', 'EXCEPT', 'LEAST'];
 const VERB = '(is|are|was|were|does|do|would|should|can|may|must)';
 const NEGATIVE_PHRASE = new RegExp(
   `\\bwhich( one)?( of (the following|these))?( [\\w-]+){0,3}? ${VERB}( [\\w-]+){0,3}? not\\b` +
-    '|\\ball (of the following|of these) except\\b|\\bexcept which\\b|\\ball but\\b|\\b(is|are) (false|incorrect|untrue)\\b' +
+    '|\\ball of (the following|these)\\b[^?]*\\bexcept\\b|\\bexcept which\\b|\\ball but\\b|\\b(is|are) (false|incorrect|untrue)\\b' +
     '|\\b(which|what) [^?]*\\bleast (likely|appropriate|accurate|correct)\\b',
   'i',
 );
@@ -24,7 +24,8 @@ const ALL_CAPS = /^[A-Z]{2,}$/;
 /** Whether a stem asks for the exception. A capital NOT among capitals is label text ("DO NOT CRUSH"), not emphasis. */
 export function asksNegative(stem: string): boolean {
   const words = stem.split(/[^A-Za-z]+/);
-  const shouted = words.some((w, i) => SHOUTED.includes(w) && !ALL_CAPS.test(words[i - 1] ?? '') && !ALL_CAPS.test(words[i + 1] ?? ''));
+  const label = (i: number) => words[i] === 'NOT' && (ALL_CAPS.test(words[i - 1] ?? '') || ALL_CAPS.test(words[i + 1] ?? ''));
+  const shouted = words.some((w, i) => SHOUTED.includes(w) && !label(i));
   return shouted || NEGATIVE_PHRASE.test(stem);
 }
 

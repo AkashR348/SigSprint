@@ -65,6 +65,8 @@ test('a stem or explanation that names a choice by letter or place is dropped, s
 test.each([
   'Which of the following is NOT a Schedule II requirement for refills?',
   'All of the following apply to a Schedule II prescription EXCEPT which?',
+  'All of the following are required on a DEA Form 222 EXCEPT DEA registration?',
+  'All of the following are required on a DEA Form 222 except the supplier name?',
   'Which is the LEAST likely refill limit for a Schedule II prescription?',
   'Which of the following is not allowed for a Schedule II prescription?',
   'Which one of the following is not required on a Schedule II prescription?',
