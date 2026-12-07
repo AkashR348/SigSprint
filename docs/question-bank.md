@@ -103,8 +103,8 @@ differences:
     the exam uses. Numbers in words count up to twelve ("twice" is 2);
   - the stem states a figure from the quote with the same number and the same unit, and the sum
     uses it (`sumFigure`). Where the quote holds a dose, the figure must be a dose: a shared
-    "every 8 hours" does not carry a stem that states another dose. One of the five numbers
-    above is never the figure;
+    "every 8 hours" does not carry a stem that states another dose. A time that is one of the
+    five numbers above ("in 24 hours") is never the figure;
   - no teaspoon, tablespoon, ounce, pound, cup, pint or grain appears anywhere in it (`sumUnits`);
   - no trailing zero ("5.0 mg") and no point without a digit before it (".5 mL") is shown in the
     stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;

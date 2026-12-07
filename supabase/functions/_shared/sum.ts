@@ -100,11 +100,14 @@ export function checkSum(draft: Draft): SumDropReason | null {
   const given = [...numbersIn(draft.stem), ...SUM_CONSTANTS];
   if (!used.every((n) => given.some((g) => sameNumber(g, n)))) return 'sumNumbers';
   // The label's figure is its dose where the quote holds one: "every 8 hours" in both must not carry a
-  // stem that states another dose. A constant is never the figure, since any sum may use one.
-  const quoted = figuresIn(draft.quote).filter((q) => !SUM_CONSTANTS.includes(q.value));
-  const doses = quoted.filter((q) => !q.unit.split('/').every((part) => TIMES.includes(part)));
+  // stem that states another dose. A time that is one of the constants ("in 24 hours") is never the
+  // figure, since any sum may use it; a dose of 100 mg is a dose like any other.
+  const quoted = figuresIn(draft.quote);
+  const isTime = (q: Figure) => q.unit.split('/').every((part) => TIMES.includes(part));
+  const doses = quoted.filter((q) => !isTime(q));
+  const times = quoted.filter((q) => isTime(q) && !SUM_CONSTANTS.includes(q.value));
   const stated = figuresIn(draft.stem);
-  const carried = (doses.length > 0 ? doses : quoted).filter(
+  const carried = (doses.length > 0 ? doses : times).filter(
     (q) => stated.some((s) => s.unit === q.unit && sameNumber(s.value, q.value)) && used.some((n) => sameNumber(n, q.value)),
   );
   if (carried.length === 0) return 'sumFigure';

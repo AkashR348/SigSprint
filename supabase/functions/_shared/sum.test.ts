@@ -110,6 +110,25 @@ test('a constant is never the label\u2019s figure', () => {
   expect(checkSum(daily)).toBe('sumFigure');
 });
 
+test('a dose that happens to be one of the constants is still the label\u2019s dose', () => {
+  const other = draft({
+    stem: 'Drug X is given as 200 mg every 12 hours. How many mg is that in a day?',
+    quote: 'The recommended dose is 100 mg every 12 hours.',
+    sum: '200 * 24 / 12',
+    choices: ['400 mg', '200 mg', '2,400 mg', '100 mg'],
+    explanation: 'Every 12 hours is 2 doses, and 2 times 200 mg is 400 mg.',
+  });
+  expect(checkSum(other)).toBe('sumFigure');
+  const honest = draft({
+    stem: 'Metformin is taken as 1,000 mg twice daily. How many mg is that in 30 days?',
+    quote: 'the dose may be raised to 1,000 mg twice daily with meals',
+    sum: '1000 * 2 * 30',
+    choices: ['60,000 mg', '30,000 mg', '2,000 mg', '15,000 mg'],
+    explanation: '1,000 mg twice a day is 2,000 mg a day, and 30 days of that is 60,000 mg.',
+  });
+  expect(checkSum(honest)).toBeNull();
+});
+
 test('a trailing zero or a point with no digit before it is refused wherever it is shown', () => {
   expect(checkSum(draft({ choices: ['100.0 mg', '300 mg', '37.5 mg', '900 mg'] }))).toBe('sumWriting');
   expect(checkSum(draft({ choices: ['100 mg', '300 mg', '37.50 mg', '900 mg'] }))).toBe('sumWriting');
