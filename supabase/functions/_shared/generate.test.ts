@@ -44,6 +44,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     settings: defaultSettings,
     cap: 400,
     dailyBatches: 40,
+    budgetMs: 90_000,
     store,
     loadPassages: jest.fn(async (_d: BankDomain, count: number) => ({ passages: Array.from({ length: count }, (_, i) => passage(i)), unavailable: 0 })),
     write: jest.fn(async (p: Passage) => ok([draft(`Question about ${p.sourceUrl}, what is the refill limit?`)])),
@@ -205,6 +206,46 @@ test('after a write fails, the next question from that source is compared with a
   store.addQuestion.mockRejectedValueOnce(new Error('The bank answered 500'));
   await expect(runBatch(deps, { ...request, passages: 1 })).rejects.toThrow('The bank answered 500');
   expect(store.questionsFrom).toHaveBeenCalledTimes(2);
+});
+
+// A clock that moves on by `step` ms each time it is read.
+function ticking(step: number) {
+  let at = new Date('2026-12-01T21:30:00Z').getTime() - step;
+  return () => new Date((at += step));
+}
+
+test('past its time budget a batch starts no new call, drops what is left under that name, and is still closed', async () => {
+  // Read for the day's count, for the deadline, then before the writer: the third read is already late.
+  const { deps, added, finished } = setup({ now: ticking(60_000), budgetMs: 60_000 });
+  const report = await runBatch(deps, request);
+  expect(deps.write).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished).toEqual([expect.objectContaining({ status: 'done', kept: 0, dropped: { outOfTime: 2 }, usage: { inputTokens: 0, outputTokens: 0 } })]);
+  expect(report).toMatchObject({ ran: true, status: 'done' });
+});
+
+test('a batch that runs out of time partway keeps what it finished and pays for nothing more', async () => {
+  // One passage: the writer and the usefulness check are in time, the blind check would start too late.
+  const { deps, added, finished } = setup({ now: ticking(10_000), budgetMs: 25_000 });
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(deps.write).toHaveBeenCalledTimes(1);
+  expect(deps.useful).toHaveBeenCalledTimes(1);
+  expect(deps.check).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ status: 'done', drafts: 1, kept: 0, dropped: { outOfTime: 1 }, usage: { inputTokens: 200, outputTokens: 20 } });
+});
+
+test('a stem already kept, or a full domain, is dropped before the comparison is paid for', async () => {
+  const stem = 'Which refill limit applies to Schedule II?';
+  const twice = setup({ write: jest.fn(async () => ok([draft(stem), draft(stem)])) }, 0, held);
+  await runBatch(twice.deps, { ...request, passages: 1 });
+  expect(twice.deps.sameFact).toHaveBeenCalledTimes(1);
+  expect(twice.finished[0]).toMatchObject({ kept: 1, dropped: { duplicate: 1 } });
+
+  const full = setup({ write: jest.fn(async () => ok([draft(stem), draft('How many refills does Schedule II allow in all?')])) }, 399, held);
+  await runBatch(full.deps, { ...request, passages: 1 });
+  expect(full.deps.sameFact).toHaveBeenCalledTimes(1);
+  expect(full.finished[0]).toMatchObject({ kept: 1, dropped: { overCap: 1 } });
 });
 
 test('passages from different sources are not compared with each other', async () => {

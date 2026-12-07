@@ -57,6 +57,7 @@ test.each([
   ['a negative cap', { DOMAIN_CAP: '-5' }],
   ['a cap that is not a number', { DOMAIN_CAP: 'lots' }],
   ['a daily limit of zero', { DAILY_BATCHES: '0' }],
+  ['a time budget that is not a number', { BATCH_SECONDS: 'long' }],
   ['an unknown effort', { MODEL_EFFORT: 'extreme' }],
 ])('%s is a missing setting, and nothing runs', async (_, over) => {
   const { status, body } = await read(await handle(post({ domain: 'safety' }), env(over), { fetcher: never }));

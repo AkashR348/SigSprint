@@ -62,9 +62,13 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.system).toContain('exactly one is correct');
   expect(sent.system).toContain('Never name a choice by its letter');
   // What the exam asks, and what it never does.
-  expect(sent.messages[0].content).toContain('This domain covers: handling and disposal of hazardous');
+  expect(sent.messages[0].content).toContain('This domain covers: federal rules for storing, handling and disposing');
   expect(sent.system).toContain('figures from clinical trials');
-  expect(sent.system).toContain('an NDC number');
+  // One product's number is trivia; what an NDC is for is on the outline.
+  expect(sent.system).toContain("one product's own NDC number");
+  expect(sent.system).not.toContain('an NDC number');
+  expect(sent.system).toContain('is contraindicated with');
+  expect(sent.messages[0].content).toContain('Drug Supply Chain Security Act');
   expect(sent.system).toContain('Each question tests a different fact');
   expect(sent.output_config).toEqual({ effort: 'low', format: { type: 'json_schema', schema: expect.objectContaining({ required: ['questions'] }) } });
 });
@@ -96,6 +100,7 @@ test('the support check is sent the marked answer, the quote and the explanation
   expect(sent.messages[0].content).toContain('Answer marked correct: No refills');
   expect(sent.messages[0].content).toContain(`Quote: ${draft.quote}`);
   expect(sent.messages[0].content).toContain(`Explanation: ${draft.explanation}`);
+  expect(sent.system).toContain('"must" where the passage says "should"');
 });
 
 test('a support check that says no, or says neither, is not a yes', async () => {
@@ -110,12 +115,14 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(result).toEqual({ ok: true, value: 'trivia', usage: { inputTokens: 900, outputTokens: 210 } });
   const sent = request(create);
   expect(sent.model).toBe('checker-y');
-  expect(sent.messages[0].content).toContain('Exam domain: Federal Requirements\nThis domain covers: handling and disposal');
+  expect(sent.messages[0].content).toContain('Exam domain: Federal Requirements\nThis domain covers: federal rules for storing');
   expect(sent.messages[0].content).toContain(`Question: ${draft.stem}\nAnswer: No refills\nWrong choices: One refill | Five refills | Two refills`);
   // It takes no passage at all: usefulness is judged from the question, truth from the source elsewhere.
   expect(sent.messages[0].content).not.toContain('<passage>');
   expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
+  expect(sent.system).toContain("one product's own NDC number");
+  expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
 });
 

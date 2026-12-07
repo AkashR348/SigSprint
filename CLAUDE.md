@@ -24,6 +24,8 @@ this SDK; read it before touching an Expo or React Native API.
    is checked for 4.5:1 contrast before it is added. Tap targets are at least `minTouch`.
 4. **The exam outline lives in `src/content/domains.ts`.** Topic filters, the question bank and the
    mock exam all read the weights from there. `domains.test.ts` pins them to the outline in force.
+   The backend keeps what each domain covers, from the same edition, in `domainAsks`
+   (`supabase/functions/_shared/bank.ts`); a new outline changes both.
 5. **No secret ships in the app or the repository.** The Claude API key lives only in the backend's
    secrets. The repository is public, so `.env*` files stay ignored and are never committed.
 6. **Every model call goes through one backend module**, `supabase/functions/_shared/model.ts`,
@@ -90,7 +92,8 @@ this SDK; read it before touching an Expo or React Native API.
     choice from the passage alone; another finds the quote and explanation borne out; and another
     finds no question held from the same source that tests the same fact. Every stored question
     is `pending`; the app's key can read only `published` rows, and no code publishes. A batch is
-    always closed with the tokens it spent, even when it fails. `check.test.ts`,
+    always closed with the tokens it spent, even when it fails, and starts no new call past its
+    time budget. `check.test.ts`,
     `generate.test.ts`, `model.test.ts`, `sources.test.ts`, `store.test.ts` and `handler.test.ts`
     assert each; nothing but reading the migration checks the database rules, and only a pilot
     read by a person checks the model's judgement. The rest is in `docs/question-bank.md`.

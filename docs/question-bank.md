@@ -41,11 +41,14 @@ the function's time limit. For each passage:
    the passage bears them out.
 7. The question is compared with those the bank holds from the same source that are not retired,
    and with those this batch has kept from it: the checker model says whether any tests the same
-   fact, however it is worded. Questions from one source take this step one at a time, so two
-   alike cannot both pass by being compared at once. With nothing held, there is no call. A
-   source that already holds 200 takes no more (`sourceFull`): that is as many as are compared.
-   Two batches running at the same moment do not see each other's questions, and the labels are
-   shared by three domains, so run one batch at a time.
+   fact, however it is worded. A stem already kept and a full domain are checked first, since
+   they cost nothing. Within one batch, questions from one source take this step one at a time,
+   so two alike cannot both pass by being compared at once. With nothing held, there is no call.
+   What this does not cover: two batches running at the same moment do not see each other's
+   questions, and the labels are shared by three domains, so run one batch at a time; and a
+   fact stated by two different sources is not compared. Each comparison sends every question
+   held from the source, so its cost grows with the source; a source that already holds 200
+   takes no more (`sourceFull`).
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, or the date the eCFR was current to. The link is to the source's current page,
    so the version says which edition to look for if the page has changed since.
@@ -66,6 +69,11 @@ Three limits, each checked before anything is spent or stored:
 A batch that breaks partway is closed as `failed` with the tokens it had spent, so the cost report
 stays whole.
 
+A batch has a time budget, `BATCH_SECONDS`. Past it no new model call is started, what is left is
+dropped as `outOfTime`, and the batch is closed as usual. Without it, a batch the platform cut off
+would never be closed and its tokens never recorded. A call already started still has to finish,
+so the budget is set well inside the platform's limit.
+
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
 live project with the next `npx supabase db push`.
 
@@ -85,6 +93,7 @@ Set as function secrets, never in the repository:
 | `MODEL_EFFORT` | How hard the models think: `low`, `medium` (the default), `high`, `xhigh` or `max`. Thinking is billed as output. |
 | `DOMAIN_CAP` | The most questions a domain may hold. 400 unless set. |
 | `DAILY_BATCHES` | The most batches in one UTC day. 40 unless set. |
+| `BATCH_SECONDS` | How long a batch may start new model calls for. 90 unless set. |
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are given to every function by Supabase.
 

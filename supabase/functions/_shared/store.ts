@@ -31,7 +31,8 @@ export type Dropped =
   | 'sameFact'
   | 'sameFactRefused'
   | 'sameFactFailed'
-  | 'sourceFull';
+  | 'sourceFull'
+  | 'outOfTime';
 
 export type Store = {
   /** Questions a domain holds that are not retired. */

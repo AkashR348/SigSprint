@@ -6,6 +6,8 @@ import { supabaseStore } from './store.ts';
 
 const DEFAULT_CAP = 400;
 const DEFAULT_DAILY_BATCHES = 40;
+// Seconds a batch may start new model calls for. A call already started still has to end inside the platform's own limit.
+const DEFAULT_BATCH_SECONDS = 90;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -34,8 +36,9 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
   const apiKey = env('ANTHROPIC_API_KEY');
   const cap = atLeastOne(env('DOMAIN_CAP'), DEFAULT_CAP);
   const dailyBatches = atLeastOne(env('DAILY_BATCHES'), DEFAULT_DAILY_BATCHES);
+  const seconds = atLeastOne(env('BATCH_SECONDS'), DEFAULT_BATCH_SECONDS);
   const effort = efforts.find((e) => e === (env('MODEL_EFFORT') ?? defaultSettings.effort));
-  if (!url || !serviceKey || !apiKey || cap === null || dailyBatches === null || effort === undefined) {
+  if (!url || !serviceKey || !apiKey || cap === null || dailyBatches === null || seconds === null || effort === undefined) {
     return json(500, { error: 'The function is missing a setting, or one is not valid' });
   }
   const settings: ModelSettings = {
@@ -52,6 +55,7 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
         settings,
         cap,
         dailyBatches,
+        budgetMs: seconds * 1000,
         store: supabaseStore(url, serviceKey, tools.fetcher),
         loadPassages: (domain, count) => loadPassages(domain, count, tools.fetcher, Math.random),
         write: (passage, count) => writeQuestions(client, settings, passage, count),
