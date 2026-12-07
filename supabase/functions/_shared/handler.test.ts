@@ -77,7 +77,7 @@ test('an unknown provider runs nothing and names no key', async () => {
 
 test('a good request runs a batch with the settings given and answers with its report', async () => {
   const text = `The recommended starting dosage is 10 mg once daily. ${'Take it at any time of day. '.repeat(12)}`;
-  const spl = `<document><effectiveTime value="20240415"/><versionNumber value="8"/><component><section><code code="34068-7"/><title>2 DOSAGE AND ADMINISTRATION</title><text>${text}</text></section></component></document>`;
+  const spl = `<document><effectiveTime value="20240415"/><versionNumber value="8"/><component><section><code code="34067-9"/><title>1 INDICATIONS AND USAGE</title><text>${text}</text></section></component></document>`;
   const draft = {
     stem: 'What is the recommended starting dosage on this label?',
     choices: ['10 mg once daily', '20 mg once daily', '10 mg twice daily', '40 mg once daily'],
@@ -109,7 +109,7 @@ test('a good request runs a batch with the settings given and answers with its r
   const made = jest.fn(() => client);
 
   const { status, body } = await read(
-    await handle(post({ domain: 'orderEntry', passages: 2, perPassage: 1 }), env({ WRITER_MODEL: 'writer-x', MODEL_EFFORT: 'low' }), { fetcher, client: made }),
+    await handle(post({ domain: 'medications', passages: 1, perPassage: 1 }), env({ WRITER_MODEL: 'writer-x', MODEL_EFFORT: 'low' }), { fetcher, client: made }),
   );
 
   expect(status).toBe(200);
@@ -118,7 +118,7 @@ test('a good request runs a batch with the settings given and answers with its r
   // Writer, usefulness, blind check, support. The bank holds nothing from this label, so nothing is compared.
   expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
   expect(fetcher.mock.calls.some(([input]) => String(input).includes('/questions?select=stem,choices,answer&source_url=eq.'))).toBe(true);
-  expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
+  expect(stored).toEqual([expect.objectContaining({ domain: 'medications', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
   expect(stored[0]).not.toHaveProperty('status');
 });
 

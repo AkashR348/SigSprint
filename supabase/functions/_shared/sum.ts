@@ -20,13 +20,30 @@ const FIGURE = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|[a-zA-Z\u00b5]
 // A time is how often or how long, and stands beside a label's dose in most sentences.
 const TIMES = ['hour', 'hr', 'h', 'day', 'd', 'week', 'wk', 'minute', 'min', 'month', 'year'];
 
+// Things that are counted, never divided. A tablet is not here: half a scored tablet is a real dose,
+// so a tablet is counted in halves.
+const WHOLE_ONLY = [
+  'inhalation', 'puff', 'spray', 'actuation', 'capsule', 'patch', 'inhaler', 'dose', 'refill',
+  'vial', 'pen', 'syringe', 'suppository', 'packet', 'lozenge',
+];
+
+const HALVED = ['tablet', 'tab'];
+
 export type Figure = { value: number; unit: string };
+
+/** One of a unit's words in the singular: "patches" is "patch", "suppositories" is "suppository", "mg" is "mg". */
+function singular(word: string): string {
+  if (word.length <= 2) return word;
+  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`;
+  if (/(ch|sh|x|ss)es$/.test(word)) return word.slice(0, -2);
+  return word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
 
 /** Each number that carries a unit, such as 20 mg/kg/day or 8 hours. "250 mg/5 mL" is 250 mg and 5 mL. */
 export function figuresIn(text: string): Figure[] {
   return [...text.matchAll(FIGURE)].map((m) => ({
     value: Number(m[1].replace(/,/g, '')),
-    unit: m[2].toLowerCase().split('/').map((part) => (part.length > 2 ? part.replace(/s$/, '') : part)).join('/'),
+    unit: m[2].toLowerCase().split('/').map(singular).join('/'),
   }));
 }
 
@@ -81,7 +98,7 @@ export function amount(choice: string): { value: number; unit: string } | null {
   const found = choice.match(DIGITS) ?? [];
   if (found.length !== 1) return null;
   // "1 tablet" and "2 tablets" are one unit.
-  const unit = choice.replace(found[0], ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/s$/, '');
+  const unit = choice.replace(found[0], ' ').toLowerCase().split(/\s+/).filter((word) => word !== '').map(singular).join(' ');
   return { value: Number(found[0].replace(/,/g, '')), unit };
 }
 
@@ -116,6 +133,11 @@ export function checkSum(draft: Draft): SumDropReason | null {
   // A minus sign would be read past, and no amount dispensed is below zero.
   if (draft.choices.some((c) => THREE_PLACES.test(c) || /[-\u2212\u2013]\s*\d/.test(c))) return 'sumChoices';
   const values = amounts.map((a) => a!.value);
+  // Nobody takes 1.2 inhalations or 0.3 tablet: a choice like that gives itself away as wrong.
+  // What is counted is named before any "per" or "in": "oral inhalations in all", but not "mL per dose".
+  const counted = amounts[0]!.unit.split(/ (?:per|in|a|an|each|every|for|of) /)[0].split(' ');
+  const step = counted.some((word) => WHOLE_ONLY.includes(word)) ? 1 : counted.some((word) => HALVED.includes(word)) ? 0.5 : null;
+  if (step !== null && !values.every((v) => Number.isInteger(v / step))) return 'sumChoices';
   if (values.some((v, i) => values.some((w, j) => i < j && sameNumber(v, w)))) return 'sumChoices';
   return sameNumber(values[draft.answer], value) ? null : 'sumAnswer';
 }

@@ -160,6 +160,39 @@ test('a choice below zero is not an amount', () => {
   expect(checkSum(draft({ choices: ['-100 mg', '-300 mg', '-37.5 mg', '-900 mg'] }))).toBe('sumChoices');
 });
 
+test('a count of things that are never divided is a whole number in every choice', () => {
+  const puffs = draft({
+    stem: 'Albuterol is ordered as 2 inhalations every 4 hours. How many inhalations is that in 24 hours?',
+    quote: '2 inhalations by oral inhalation repeated every 4 to 6 hours',
+    sum: '2 * 24 / 4',
+    explanation: 'Every 4 hours is 6 doses, and 6 times 2 is 12 inhalations.',
+    choices: ['12 inhalations', '6 inhalations', '48 inhalations', '1.2 inhalations'],
+  });
+  expect(checkSum(puffs)).toBe('sumChoices');
+  expect(checkSum({ ...puffs, choices: ['12 inhalations', '6 inhalations', '48 inhalations', '3 inhalations'] })).toBeNull();
+  // Plurals in -es and -ies, and a unit with words after it, are the same counted things.
+  const counted = (unit: string) => checkSum({ ...puffs, choices: ['12', '6', '48', '2.5'].map((n) => `${n} ${unit}`) });
+  for (const unit of ['patches', 'suppositories', 'capsules in all', 'pens', 'syringes']) expect(counted(unit)).toBe('sumChoices');
+  expect(amount('2 patches')).toEqual({ value: 2, unit: 'patch' });
+  expect(amount('1 patch')).toEqual({ value: 1, unit: 'patch' });
+  expect(amount('6 suppositories')).toEqual({ value: 6, unit: 'suppository' });
+  expect(amount('3 doses')).toEqual({ value: 3, unit: 'dose' });
+  for (const unit of ['oral inhalations', 'metered doses', 'oral inhalations in all']) expect(counted(unit)).toBe('sumChoices');
+  // A volume for each dose is a volume, not a count of doses.
+  expect(checkSum({ ...puffs, choices: ['12 mL per dose', '6 mL per dose', '48 mL per dose', '2.5 mL per dose'] })).toBeNull();
+  // Half a scored tablet is a real dose; three tenths of one is not.
+  const halves = draft({
+    stem: 'A drug is given as 12.5 mg once daily from 25 mg tablets. How many tablets is each dose?',
+    quote: 'the recommended starting dose is 12.5 mg once daily',
+    sum: '12.5 / 25',
+    explanation: '12.5 mg from a 25 mg tablet is 0.5 tablet.',
+    choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
+  });
+  expect(checkSum(halves)).toBeNull();
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.3 tablet'] })).toBe('sumChoices');
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.25 tablet'] })).toBe('sumChoices');
+});
+
 test('an answer the sum does not come to exactly is dropped', () => {
   expect(checkSum(draft({ answer: 1 }))).toBe('sumAnswer');
   expect(checkSum(draft({ choices: ['100.4 mg', '300 mg', '37.5 mg', '900 mg'] }))).toBe('sumAnswer');

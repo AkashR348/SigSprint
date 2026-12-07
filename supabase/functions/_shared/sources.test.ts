@@ -271,7 +271,10 @@ test('each domain is written from the sources approved for it', () => {
   expect(kinds('federal')).toEqual(new Set(['www.ecfr.gov']));
   // No label: a label's warnings are adverse effects, which the outline puts under Medications.
   expect(kinds('safety')).toEqual(new Set(['www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
-  expect(kinds('orderEntry')).toEqual(new Set(['www.ecfr.gov', 'dailymed.nlm.nih.gov']));
+  // A label's dosing text read as fact is a Medications question, so Order Entry reads labels for sums alone.
+  expect(kinds('orderEntry')).toEqual(new Set(['www.ecfr.gov']));
+  expect(docsFor('orderEntry').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.domain === 'orderEntry').map((r) => `21 CFR Part ${r.part}, ${r.name} (FDA)`));
+  expect(new Set(docsFor('orderEntry', true).map((doc) => new URL(doc.sourceUrl).host))).toEqual(new Set(['dailymed.nlm.nih.gov']));
   expect(docsFor('federal').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.agency === 'DEA').map((r) => `21 CFR Part ${r.part}, ${r.name} (DEA)`));
   expect(docsFor('safety')).toHaveLength(1 + pages.length);
 });
@@ -289,9 +292,10 @@ test('a rule’s link names its own chapter, and a part read in part names only 
 test('an FDA part gives only the sections approved, never the rest of the part', async () => {
   const fda = rules.filter((r) => r.domain === 'orderEntry');
   const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])) });
-  // Rules and labels take turns, so three rules are read among six documents; the labels are not served here.
+  // Asked for more than there are, the three rules are all it reads: no label is fetched.
   const { passages, unavailable } = await loadPassages('orderEntry', 2 * fda.length, fetcher, () => 0);
-  expect(unavailable).toBe(fda.length);
+  expect(unavailable).toBe(0);
+  for (const call of fetcher.mock.calls) expect(String(call[0])).toContain('www.ecfr.gov');
   expect(passages.map((p) => p.sourceUrl)).toEqual(fda.map((r) => rulePage(r)));
   for (const p of passages) {
     const rule = fda.find((r) => p.sourceUrl === rulePage(r));
@@ -308,15 +312,14 @@ test('an FDA part gives only the sections approved, never the rest of the part',
 });
 
 test('a batch of one passage starts with any kind of source, not always a rule', async () => {
-  const fda = rules.filter((r) => r.domain === 'orderEntry');
   const fetcher = serving({
     [TITLES_URL]: titles,
-    ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])),
-    ...Object.fromEntries(labels.map((l) => [labelXml(l.setid), splFor(l.brand)])),
+    [ruleXml('2026-11-27', '208')]: fdaPartFor('208', ['208.20']),
+    ...Object.fromEntries(pages.map((page) => [page.url, page.site === 'FDA' ? tallMan : cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`)])),
   });
-  const hostOf = async (spin: number) => new URL((await loadPassages('orderEntry', 1, fetcher, () => spin)).passages[0].sourceUrl).host;
+  const hostOf = async (spin: number) => new URL((await loadPassages('safety', 1, fetcher, () => spin)).passages[0].sourceUrl).host;
   expect(await hostOf(0)).toBe('www.ecfr.gov');
-  expect(await hostOf(0.99)).toBe('dailymed.nlm.nih.gov');
+  expect(await hostOf(0.99)).toMatch(/^www\.(fda|cdc)\.gov$/);
 });
 
 test('a Patient Safety passage comes from an approved page, read as the article it is', async () => {
