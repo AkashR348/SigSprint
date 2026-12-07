@@ -1,6 +1,6 @@
 import { hasKey } from './auth.ts';
 import { parseRequest, runBatch } from './generate.ts';
-import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, solveFromSource, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
+import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, rewordChoices, solveFromSource, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
 import { loadPassages } from './sources.ts';
 import { supabaseStore } from './store.ts';
 
@@ -59,6 +59,7 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
         store: supabaseStore(url, serviceKey, tools.fetcher),
         loadPassages: (domain, count, sums) => loadPassages(domain, count, tools.fetcher, Math.random, sums),
         write: (passage, count, sums) => writeQuestions(client, settings, passage, count, sums),
+        reword: (passage, draft) => rewordChoices(client, settings, passage, draft),
         solve: (passage, stem) => solveFromSource(client, settings, passage, stem),
         check: (passage, question) => answerFromSource(client, settings, passage, question),
         supports: (passage, question) => supportsAnswer(client, settings, passage, question),

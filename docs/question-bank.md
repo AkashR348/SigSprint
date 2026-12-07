@@ -41,6 +41,13 @@ the function's time limit. For each passage:
    has a catch-all choice ("all of the above", "A and C"), that names a choice by letter or place,
    that asks for the wrong one ("which is NOT", "all EXCEPT"), whose answer is the longest choice
    by more than two letters, or that has one choice far longer than another (`check.ts`).
+   For those last two alone, the writer model is first sent the draft's four choices once, with
+   the passage and which is correct, and returns them in the same order with their lengths evened
+   (`rewordChoices`). The stem, quote, explanation and answer are not its to change, the new
+   choices go through every check in this step and every step below, and a draft that is still
+   uneven, or whose rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A
+   calculation's choices are amounts and are never reworded. The call's answer counts the drafts
+   sent back and those that then passed under `reworded`; it is not stored.
 4. The choices are shuffled. The checker model judges whether the question is worth a technician
    student's time in that domain, without the passage, and names why if not: `trivia`,
    `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because
@@ -115,6 +122,12 @@ differences:
 - In place of step 5, the checker model is shown the passage and the stem with no choices, and
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
   would hide a wrong method.
+- A label may give its own figure for a patient: a row of a dosing table for a weight or an age, a
+  rounded dose, the most that may be given. A sum from mg/kg can come to another figure than that
+  row, and the label's is the right one. The writer is told to make the answer the label's figure
+  or leave the question out, the solver to answer that it cannot work a question whose sum differs
+  from it (`solverUnclear`), and the support check to say no (`unsupported`). Code cannot read a
+  table, so only those three model calls and the person who reads the lot guard this.
 
 The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
 for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the

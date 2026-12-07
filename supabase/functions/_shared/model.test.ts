@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import type { Passage } from './bank.ts';
-import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, solveFromSource, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
+import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, rewordChoices, solveFromSource, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
 
 const passage: Passage = {
   domain: 'federal',
@@ -101,6 +101,7 @@ test('the support check is sent the marked answer, the quote and the explanation
   expect(sent.messages[0].content).toContain(`Quote: ${draft.quote}`);
   expect(sent.messages[0].content).toContain(`Explanation: ${draft.explanation}`);
   expect(sent.system).toContain('"must" where the passage says "should"');
+  expect(sent.system).toContain('such as a row of a dosing table for the weight or age');
 });
 
 test('a support check that says no, or says neither, is not a yes', async () => {
@@ -226,6 +227,9 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   expect(sent.system).toContain('never an amount nobody could dispense or take');
   expect(sent.system).toContain('says nothing about the wrong choices');
   expect(sent.system).toContain('counted one way only');
+  // A sum must not come to a figure the label's own table rounds differently.
+  expect(sent.system).toContain('a row of a dosing table for that weight or age');
+  expect(sent.system).toContain('the answer must be that figure');
   expect(asked(sent).properties.questions.items.required).toEqual(['stem', 'choices', 'answer', 'explanation', 'quote', 'sum']);
 });
 
@@ -245,6 +249,7 @@ test('the solver is sent the passage and the stem, with no choices and no answer
   expect(sent.model).toBe('checker-x');
   expect(sent.messages).toEqual([{ role: 'user', content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${stem}` }]);
   expect(sent.system).toContain('without its answer choices');
+  expect(sent.system).toContain('the passage gives its own figure for this patient');
 });
 
 test('a solver that cannot work it gives no number, and an answer that is not one is unreadable, never a number', async () => {
@@ -255,4 +260,44 @@ test('a solver that cannot work it gives no number, and an answer that is not on
   expect(await solved({ solvable: 'maybe', value: 100 })).toMatchObject({ ok: false, reason: 'unreadable' });
   expect(await solved({ value: 100 })).toMatchObject({ ok: false, reason: 'unreadable' });
   expect(await solved(null)).toMatchObject({ ok: false, reason: 'unreadable' });
+});
+
+test('the rewording is sent the passage, the choices in order and which is correct, on the writer model', async () => {
+  const mended = ['No refills', 'One refill', 'Five refills', 'Two refills'];
+  const long = { ...draft, choices: ['No refills are allowed at all', 'One refill', 'Five refills', 'Two refills'] };
+  const { client, create } = fake(message(JSON.stringify({ choices: mended })));
+  const result = await rewordChoices(client, { ...defaultSettings, writerModel: 'writer-x' }, passage, long);
+
+  expect(result).toEqual({ ok: true, value: mended, usage: { inputTokens: 900, outputTokens: 210 } });
+  const sent = request(create);
+  expect(sent.model).toBe('writer-x');
+  expect(sent.messages).toEqual([
+    {
+      role: 'user',
+      content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${long.stem}\nA. No refills are allowed at all\nB. One refill\nC. Five refills\nD. Two refills\nCorrect: A`,
+    },
+  ]);
+  expect(sent.system).toContain('the correct one is not the longest');
+  expect(sent.system).toContain('never write one the passage also supports');
+  expect(sent.system).toContain('stays what it was');
+  expect(sent.output_config?.format?.schema).toMatchObject({ required: ['choices'] });
+});
+
+test('reworded choices that come back with their letters lose them, and anything but four texts is unreadable', async () => {
+  const reworded = async (answer: unknown) => rewordChoices(fake(message(JSON.stringify(answer))).client, defaultSettings, passage, draft);
+  expect(await reworded({ choices: ['A. No refills', 'B. One refill', 'C. Five refills', 'D. Two refills'] })).toMatchObject({
+    ok: true,
+    value: ['No refills', 'One refill', 'Five refills', 'Two refills'],
+  });
+  // One choice that happens to open with its letter is left as written.
+  expect(await reworded({ choices: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] })).toMatchObject({ ok: true, value: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] });
+  expect(await reworded({ choices: ['No refills', 'One refill', 'Five refills'] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await reworded({ choices: ['No refills', 'One refill', 'Five refills', 4] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await reworded({ questions: [] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await reworded(null)).toMatchObject({ ok: false, reason: 'unreadable' });
+});
+
+test('a refused rewording is a refusal, with what it spent', async () => {
+  const { client } = fake(message('', { stop_reason: 'refusal' }));
+  expect(await rewordChoices(client, defaultSettings, passage, draft)).toEqual({ ok: false, reason: 'refused', usage: { inputTokens: 900, outputTokens: 210 } });
 });

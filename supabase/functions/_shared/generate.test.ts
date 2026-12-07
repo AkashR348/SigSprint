@@ -51,6 +51,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     // Agrees with wherever the shuffle put the right choice.
     check: jest.fn(async (_p: Passage, q: Pick<Draft, 'stem' | 'choices'>) => ok<number | null>(q.choices.indexOf('No refills'))),
     solve: jest.fn(async () => ok<number | null>(100)),
+    reword: jest.fn(async () => ok(['No refills', 'One refill', 'Five refills', 'Two refills'])),
     supports: jest.fn(async () => ok(true)),
     useful: jest.fn(async () => ok<UsefulVerdict>('useful')),
     sameFact: jest.fn(async () => ok(false)),
@@ -69,6 +70,8 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
 
   expect(deps.loadPassages).toHaveBeenCalledWith('federal', 2, false);
   expect(deps.solve).not.toHaveBeenCalled();
+  // Choices of like length are never sent back.
+  expect(deps.reword).not.toHaveBeenCalled();
   expect(deps.write).toHaveBeenCalledTimes(2);
   expect(deps.write).toHaveBeenCalledWith(passage(0), 1, false);
   expect(store.startBatch).toHaveBeenCalledWith('batch-1', 'federal', defaultSettings);
@@ -91,7 +94,7 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   // Four calls a passage: writer, usefulness, checker, support.
   const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
   expect(finished).toEqual([{ status: 'done', ...totals }]);
-  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [] });
+  expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [], reworded: { tried: 0, passed: 0 } });
 });
 
 test.each([
@@ -469,4 +472,97 @@ test('a request for sums is allowed for Order Entry alone', () => {
   expect(parseRequest({ domain: 'orderEntry', sums: 'yes' })).toBeNull();
   const id = '123e4567-e89b-42d3-a456-426614174000';
   expect(parseRequest({ domain: 'orderEntry', sums: true, id })).toEqual({ domain: 'orderEntry', passages: 3, perPassage: 2, id, sums: true });
+});
+
+const tooLong = (over: Partial<Draft> = {}) =>
+  draft('How many times may a Schedule II prescription be refilled?', { choices: ['No refills are allowed at all', 'One refill', 'Five refills', 'Two refills'], ...over });
+const one = { domain: 'federal', passages: 1, perPassage: 1 } as const;
+
+test('a draft whose answer is the longest is reworded once, and every check then reads the new choices', async () => {
+  const { deps, added, finished } = setup({ write: jest.fn(async () => ok([tooLong()])) });
+  const report = await runBatch(deps, one);
+
+  // The writer's own draft is sent, before any shuffle, so the order that comes back is the order sent.
+  expect(deps.reword).toHaveBeenCalledTimes(1);
+  expect(deps.reword).toHaveBeenCalledWith(passage(0), tooLong());
+  expect(added).toHaveLength(1);
+  const kept = added[0].question;
+  expect([...kept.choices].sort()).toEqual(['Five refills', 'No refills', 'One refill', 'Two refills']);
+  expect(kept.choices[kept.answer]).toBe('No refills');
+  // Stem, quote and explanation are the writer's, untouched.
+  expect(kept).toMatchObject({ stem: tooLong().stem, quote: tooLong().quote, explanation: tooLong().explanation });
+  expect((deps.useful as jest.Mock).mock.calls[0][1]).toEqual(kept);
+  expect((deps.check as jest.Mock).mock.calls[0][1]).toEqual({ stem: kept.stem, choices: kept.choices });
+  expect((deps.supports as jest.Mock).mock.calls[0][1]).toEqual(kept);
+  // Five calls: writer, reword, usefulness, checker, support.
+  expect(finished[0]).toMatchObject({ kept: 1, dropped: {}, usage: { inputTokens: 500, outputTokens: 50 } });
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 1 } });
+});
+
+test('one choice far longer than another is reworded too', async () => {
+  const long = 'Five refills within six months of the date on which it was issued';
+  const { deps, added } = setup({ write: jest.fn(async () => ok([tooLong({ choices: ['No refills', 'One refill', long, 'Two refills'] })])) });
+  const report = await runBatch(deps, one);
+  expect(deps.reword).toHaveBeenCalledTimes(1);
+  expect(added).toHaveLength(1);
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 1 } });
+});
+
+test('a draft still too long after its one rewording is dropped, and is not sent a second time', async () => {
+  const { deps, added, finished } = setup({
+    write: jest.fn(async () => ok([tooLong()])),
+    reword: jest.fn(async () => ok(['No refills are allowed', 'One refill', 'Five refills', 'Two refills'])),
+  });
+  const report = await runBatch(deps, one);
+  expect(deps.reword).toHaveBeenCalledTimes(1);
+  expect(deps.useful).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ longest: 1 });
+  expect(report).toMatchObject({ reworded: { tried: 1, passed: 0 } });
+});
+
+test('reworded choices are held to every code check: a catch-all that comes back is dropped', async () => {
+  const { deps, added, finished } = setup({
+    write: jest.fn(async () => ok([tooLong()])),
+    reword: jest.fn(async () => ok(['No refills', 'One refill', 'Five refills', 'All of the above'])),
+  });
+  await runBatch(deps, one);
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ catchAll: 1 });
+});
+
+test.each([
+  ['refuses', 'refused', 'rewordRefused'],
+  ['fails', 'failed', 'rewordFailed'],
+  ['answers unreadably', 'unreadable', 'rewordFailed'],
+] as const)('a draft whose rewording %s is dropped, never kept as it was', async (_, reason, why) => {
+  const { deps, added, finished } = setup({
+    write: jest.fn(async () => ok([tooLong()])),
+    reword: jest.fn(async () => ({ ok: false, reason, usage }) as ModelResult<string[]>),
+  });
+  await runBatch(deps, one);
+  expect(deps.useful).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ [why]: 1 });
+  // The writer and the rewording were both paid for.
+  expect(finished[0].usage).toEqual({ inputTokens: 200, outputTokens: 20 });
+});
+
+test('no rewording starts past the time budget', async () => {
+  // Read for the day's count, for the deadline and before the writer; the fourth read, before the rewording, is late.
+  const times = [0, 0, 0, 100_000].map((ms) => new Date(Date.parse('2026-12-01T21:30:00Z') + ms));
+  let at = 0;
+  const { deps, finished } = setup({ write: jest.fn(async () => ok([tooLong()])), budgetMs: 90_000, now: () => times[Math.min(at++, times.length - 1)] });
+  await runBatch(deps, one);
+  expect(deps.write).toHaveBeenCalledTimes(1);
+  expect(deps.reword).not.toHaveBeenCalled();
+  expect(finished[0].dropped).toEqual({ outOfTime: 1 });
+});
+
+test("a calculation's choices are amounts and are never reworded", async () => {
+  const { deps, added, finished } = sums([sum({ choices: ['1,000 mg', '3 mg', '9 mg', '1 mg'], sum: '20 * 15 / (24 / 8) * 10', stem: sum().stem.replace('15 kg', '15 kg, over 10 days') })]);
+  await runBatch(deps, sumRequest);
+  expect(deps.reword).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ longest: 1 });
 });
