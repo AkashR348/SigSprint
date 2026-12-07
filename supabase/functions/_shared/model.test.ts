@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 
-import type { Passage } from './bank.ts';
+import { domainAsks, type Passage } from './bank.ts';
 import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, rewordChoices, solveFromSource, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
 
 const passage: Passage = {
@@ -263,8 +263,9 @@ test('a solver that cannot work it gives no number, and an answer that is not on
 });
 
 test('the rewording is sent the passage, the choices in order and which is correct, on the writer model', async () => {
-  const mended = ['No refills', 'One refill', 'Five refills', 'Two refills'];
-  const long = { ...draft, choices: ['No refills are allowed at all', 'One refill', 'Five refills', 'Two refills'] };
+  const mended = ['One refill', 'Five refills', 'No refills', 'Two refills'];
+  // The answer is not the first, so the letter sent is read from the draft.
+  const long = { ...draft, choices: ['One refill', 'Five refills', 'No refills are allowed at all', 'Two refills'], answer: 2 };
   const { client, create } = fake(message(JSON.stringify({ choices: mended })));
   const result = await rewordChoices(client, { ...defaultSettings, writerModel: 'writer-x' }, passage, long);
 
@@ -274,7 +275,7 @@ test('the rewording is sent the passage, the choices in order and which is corre
   expect(sent.messages).toEqual([
     {
       role: 'user',
-      content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${long.stem}\nA. No refills are allowed at all\nB. One refill\nC. Five refills\nD. Two refills\nCorrect: A\nExplanation: ${long.explanation}`,
+      content: `Exam domain: Federal Requirements\nThis domain covers: ${domainAsks.federal}.\nSource: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${long.stem}\nA. One refill\nB. Five refills\nC. No refills are allowed at all\nD. Two refills\nCorrect: C\nExplanation: ${long.explanation}`,
     },
   ]);
   expect(sent.system).toContain('the correct one is not the longest');
@@ -299,12 +300,12 @@ test('reworded choices that come back with their letters lose them, and anything
       value: ['No refills', 'One refill', 'Five refills', 'Two refills'],
     });
   }
-  // Letters out of order are not this call's labels.
-  expect(await reworded({ choices: ['B. No refills', 'A. One refill', 'C. Five refills', 'D. Two refills'] })).toMatchObject({
-    value: ['B. No refills', 'A. One refill', 'C. Five refills', 'D. Two refills'],
-  });
-  // One choice that happens to open with its letter is left as written.
-  expect(await reworded({ choices: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] })).toMatchObject({ ok: true, value: ['A. fumigatus', 'Candida', 'Tinea', 'Giardia'] });
+  // A letter on some, or out of order, would name the wrong choice after the shuffle: nothing is guessed.
+  expect(await reworded({ choices: ['B. No refills', 'A. One refill', 'C. Five refills', 'D. Two refills'] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await reworded({ choices: ['A. No refills', 'One refill', 'Five refills', 'Two refills'] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await reworded({ choices: ['No refills', '(B) One refill', 'Five refills', 'Two refills'] })).toMatchObject({ ok: false, reason: 'unreadable' });
+  // A capital and a point inside a word is no label.
+  expect(await reworded({ choices: ['Vitamin A. palmitate', 'B.i.d. dosing', 'Candida', 'Giardia'] })).toMatchObject({ ok: true });
   expect(await reworded({ choices: ['No refills', 'One refill', 'Five refills'] })).toMatchObject({ ok: false, reason: 'unreadable' });
   expect(await reworded({ choices: ['No refills', 'One refill', 'Five refills', 4] })).toMatchObject({ ok: false, reason: 'unreadable' });
   expect(await reworded({ questions: [] })).toMatchObject({ ok: false, reason: 'unreadable' });

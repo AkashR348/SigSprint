@@ -89,7 +89,7 @@ Work it from the numbers the question gives and the passage alone, in the unit t
 
 const REWORD_SYSTEM = `You mend the answer choices of a multiple-choice question whose lengths give its answer away.
 
-You are given the passage the question was written from, the question, its four choices in order, which one is correct, and the explanation stored with it. Return the four choices in the same order, with the same one correct, reworded so that all four are alike in length and style and the correct one is not the longest.
+You are given the exam domain, the passage the question was written from, the question, its four choices in order, which one is correct, and the explanation stored with it. Return the four choices in the same order, with the same one correct, reworded so that all four are alike in length and style and the correct one is not the longest.
 
 - The limits are counted in characters: the correct choice may be at most ${LONGEST_BY} longer than the longest wrong choice, and the longest choice may not be both more than ${UNEVEN_TIMES} times the shortest and more than ${UNEVEN_LETTERS} longer than it. Count before you answer.
 - First shorten the correct choice: cut every word it can lose and still say exactly what it said. It must stay the one choice the passage supports.
@@ -269,7 +269,7 @@ export async function rewordChoices(
     model: settings.writerModel,
     effort: settings.effort,
     system: REWORD_SYSTEM,
-    user: `${sourceBlock(passage)}\n\nQuestion: ${draft.stem}\n${choices}\nCorrect: ${LETTERS[draft.answer]}\nExplanation: ${draft.explanation}`,
+    user: `${domainBlock(passage.domain)}\n${sourceBlock(passage)}\n\nQuestion: ${draft.stem}\n${choices}\nCorrect: ${LETTERS[draft.answer]}\nExplanation: ${draft.explanation}`,
     schema: choicesSchema,
     maxTokens: CHECK_TOKENS,
   });
@@ -281,6 +281,8 @@ export async function rewordChoices(
   // The letters were this call's own labels: sent back on all four, they are not part of a choice.
   const label = (i: number) => new RegExp(`^\\(?${LETTERS[i]}[.):]\\s*`);
   const lettered = reworded.every((c, i) => label(i).test(c));
+  // A letter on some only would point at another choice once they are shuffled.
+  if (!lettered && reworded.some((c) => /^\(?[A-D][.):]\s/.test(c))) return { ok: false, reason: 'unreadable', usage: result.usage };
   return { ok: true, value: lettered ? reworded.map((c, i) => c.replace(label(i), '')) : reworded, usage: result.usage };
 }
 
