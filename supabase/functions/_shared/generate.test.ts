@@ -1,6 +1,6 @@
-import type { BankDomain, Draft, Passage, Usage } from './bank.ts';
+import type { BankDomain, Draft, Known, Passage, Usage } from './bank.ts';
 import { parseRequest, runBatch, type Deps } from './generate.ts';
-import { defaultSettings, type ModelResult, type ModelSettings } from './model.ts';
+import { defaultSettings, type ModelResult, type ModelSettings, type UsefulVerdict } from './model.ts';
 import type { BatchTotals } from './store.ts';
 
 const text = 'The refilling of a prescription for a controlled substance listed in Schedule II is prohibited. Prescriptions for Schedule III or IV substances may be refilled up to five times within six months.';
@@ -23,13 +23,15 @@ const draft = (stem: string, over: Partial<Draft> = {}): Draft => ({
 const usage: Usage = { inputTokens: 100, outputTokens: 10 };
 const ok = <T,>(value: T): ModelResult<T> => ({ ok: true, value, usage });
 
-function setup(over: Partial<Deps> = {}, live = 0) {
+function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
   const added: { batchId: string; passage: Passage; question: Draft }[] = [];
   const finished: (BatchTotals & { status: 'done' | 'failed' })[] = [];
   const store = {
     liveCount: jest.fn(async (_d: BankDomain) => live),
     batchesSince: jest.fn(async (_since: Date) => 3),
     startBatch: jest.fn(async (_id: string, _d: BankDomain, _s: ModelSettings) => true),
+    // A new list each time, as a fresh read of the bank is.
+    questionsFrom: jest.fn(async (_url: string) => [...held]),
     addQuestion: jest.fn(async (batchId: string, p: Passage, question: Draft) => {
       added.push({ batchId, passage: p, question });
       return true;
@@ -48,6 +50,8 @@ function setup(over: Partial<Deps> = {}, live = 0) {
     // Agrees with wherever the shuffle put the right choice.
     check: jest.fn(async (_p: Passage, q: Pick<Draft, 'stem' | 'choices'>) => ok<number | null>(q.choices.indexOf('No refills'))),
     supports: jest.fn(async () => ok(true)),
+    useful: jest.fn(async () => ok<UsefulVerdict>('useful')),
+    sameFact: jest.fn(async () => ok(false)),
     random: () => 0.3,
     newId: () => 'batch-1',
     now: () => new Date('2026-12-01T21:30:00Z'),
@@ -76,8 +80,13 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   // The second check is shown the whole stored question, answer included.
   expect((deps.supports as jest.Mock).mock.calls[0]).toEqual([added[0].passage, added[0].question]);
   expect(store.batchesSince).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00Z'));
-  // Three calls a passage: writer, checker, support.
-  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 600, outputTokens: 60 } };
+  // The usefulness check sees the stored question and its domain.
+  expect((deps.useful as jest.Mock).mock.calls[0]).toEqual(['federal', added[0].question]);
+  // Nothing is held from either source, so there is nothing to compare with and no call is paid for.
+  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl);
+  expect(deps.sameFact).not.toHaveBeenCalled();
+  // Four calls a passage: writer, usefulness, checker, support.
+  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
   expect(finished).toEqual([{ status: 'done', ...totals }]);
   expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals });
 });
@@ -106,9 +115,100 @@ test.each([
   expect(finished[0]).toMatchObject({ kept: 0, dropped: { [why]: 2 } });
 });
 
+test.each([
+  ['trivia', 'trivia'],
+  ['beyond a technician', 'beyondTechnician'],
+  ['outside its domain', 'offDomain'],
+  ['poorly formed', 'poorlyFormed'],
+] as const)('a question judged %s is dropped under that name before the other checks are paid for', async (_, verdict) => {
+  const { deps, added, finished } = setup({ useful: jest.fn(async () => ok<UsefulVerdict>(verdict)) });
+  await runBatch(deps, request);
+  expect(added).toEqual([]);
+  expect(deps.check).not.toHaveBeenCalled();
+  expect(deps.supports).not.toHaveBeenCalled();
+  // The writer and the usefulness check, for each of two passages.
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { [verdict]: 2 }, usage: { inputTokens: 400, outputTokens: 40 } });
+});
+
+test.each([
+  ['refuses', { ok: false, reason: 'refused', usage } as const, 'usefulRefused'],
+  ['fails', { ok: false, reason: 'unreadable', usage } as const, 'usefulFailed'],
+])('a question is dropped, never kept unjudged, when the usefulness check %s', async (_, verdict, why) => {
+  const { deps, added, finished } = setup({ useful: jest.fn(async () => verdict) });
+  await runBatch(deps, request);
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { [why]: 2 } });
+});
+
+const held: Known[] = [{ stem: 'How many times may a Schedule II prescription be refilled?', answer: 'It may not be refilled' }];
+
+test('a question is compared with those the bank holds from its source, and dropped when one asks the same fact', async () => {
+  const { deps, store, added, finished } = setup({ sameFact: jest.fn(async () => ok(true)) }, 0, held);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(store.questionsFrom).toHaveBeenCalledTimes(1);
+  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl);
+  const [question, others] = (deps.sameFact as jest.Mock).mock.calls[0];
+  expect(question.choices[question.answer]).toBe('No refills');
+  expect(others).toEqual(held);
+  expect(added).toEqual([]);
+  // Writer, usefulness, checker, support and the comparison.
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { sameFact: 1 }, usage: { inputTokens: 500, outputTokens: 50 } });
+});
+
+test('a question that asks something new of the same source is kept', async () => {
+  const { deps, added, finished } = setup({}, 0, held);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(deps.sameFact).toHaveBeenCalledTimes(1);
+  expect(added).toHaveLength(1);
+  expect(finished[0]).toMatchObject({ kept: 1, dropped: {} });
+});
+
+test.each([
+  ['refuses', { ok: false, reason: 'refused', usage } as const, 'sameFactRefused'],
+  ['fails', { ok: false, reason: 'failed', usage } as const, 'sameFactFailed'],
+])('a question is dropped, never kept uncompared, when the comparison %s', async (_, verdict, why) => {
+  const { deps, added, finished } = setup({ sameFact: jest.fn(async () => verdict) }, 0, held);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { [why]: 1 } });
+});
+
+test('two drafts in one batch that ask the same fact are compared one after the other, and one is kept', async () => {
+  const first = draft('How many refills does a Schedule II prescription allow?');
+  const second = draft('A Schedule II prescription may be refilled how many times?');
+  // Same fact whenever there is anything to compare with.
+  const sameFact = jest.fn(async (_q: Draft, others: readonly Known[]) => ok(others.length > 0));
+  const { deps, store, added, finished } = setup({ write: jest.fn(async () => ok([first, second])), sameFact });
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(store.questionsFrom).toHaveBeenCalledTimes(1);
+  expect(added).toHaveLength(1);
+  // The second was shown the first, with the text of its answer.
+  expect(sameFact).toHaveBeenCalledTimes(1);
+  expect(sameFact.mock.calls[0][1]).toEqual([{ stem: added[0].question.stem, answer: 'No refills' }]);
+  expect(finished[0]).toMatchObject({ drafts: 2, kept: 1, dropped: { sameFact: 1 } });
+});
+
+test('passages from different sources are not compared with each other', async () => {
+  const sameFact = jest.fn(async () => ok(true));
+  const { deps, store, added } = setup({ sameFact });
+  await runBatch(deps, request);
+  expect(store.questionsFrom).toHaveBeenCalledTimes(2);
+  expect(sameFact).not.toHaveBeenCalled();
+  expect(added).toHaveLength(2);
+});
+
+test('a bank that cannot say what it holds from a source fails the batch, and nothing is kept uncompared', async () => {
+  const { deps, store, added, finished } = setup();
+  store.questionsFrom.mockRejectedValue(new Error('The bank answered 500'));
+  await expect(runBatch(deps, request)).rejects.toThrow('The bank answered 500');
+  expect(added).toEqual([]);
+  expect(finished).toEqual([expect.objectContaining({ status: 'failed', kept: 0 })]);
+});
+
 test('a draft that fails a code check never reaches the checker', async () => {
   const { deps, added, finished } = setup({ write: jest.fn(async () => ok([draft('Which refill limit applies to Schedule II?', { quote: 'Schedule II drugs are never refilled, ever.' })])) });
   await runBatch(deps, { ...request, passages: 1 });
+  expect(deps.useful).not.toHaveBeenCalled();
   expect(deps.check).not.toHaveBeenCalled();
   expect(added).toEqual([]);
   expect(finished[0]).toMatchObject({ kept: 0, dropped: { quote: 1 }, usage });
@@ -175,7 +275,7 @@ test('a batch that breaks partway is closed as failed, with the tokens it had sp
   store.addQuestion.mockRejectedValueOnce(new Error('The bank answered 500'));
   await expect(runBatch(deps, request)).rejects.toThrow('The bank answered 500');
   // The other passage still ran to its end and is counted.
-  expect(finished).toEqual([expect.objectContaining({ status: 'failed', drafts: 2, kept: 1, usage: { inputTokens: 600, outputTokens: 60 } })]);
+  expect(finished).toEqual([expect.objectContaining({ status: 'failed', drafts: 2, kept: 1, usage: { inputTokens: 800, outputTokens: 80 } })]);
 });
 
 test('a batch whose sources cannot be loaded at all is closed as failed', async () => {

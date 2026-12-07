@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import type { Passage } from './bank.ts';
-import { answerFromSource, clientFor, defaultSettings, supportsAnswer, writeQuestions, type ModelClient } from './model.ts';
+import { answerFromSource, asksSameFact, clientFor, defaultSettings, judgeUseful, supportsAnswer, usefulVerdicts, writeQuestions, type ModelClient } from './model.ts';
 
 const passage: Passage = {
   domain: 'federal',
@@ -61,6 +61,11 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.messages[0].content).toContain('Write up to 2 questions');
   expect(sent.system).toContain('exactly one is correct');
   expect(sent.system).toContain('Never name a choice by its letter');
+  // What the exam asks, and what it never does.
+  expect(sent.messages[0].content).toContain('This domain covers: handling and disposal of hazardous');
+  expect(sent.system).toContain('figures from clinical trials');
+  expect(sent.system).toContain('an NDC number');
+  expect(sent.system).toContain('Each question tests a different fact');
   expect(sent.output_config).toEqual({ effort: 'low', format: { type: 'json_schema', schema: expect.objectContaining({ required: ['questions'] }) } });
 });
 
@@ -96,6 +101,51 @@ test('the support check is sent the marked answer, the quote and the explanation
 test('a support check that says no, or says neither, is not a yes', async () => {
   expect(await supportsAnswer(fake(message('{"supported":"no"}')).client, defaultSettings, passage, draft)).toMatchObject({ ok: true, value: false });
   expect(await supportsAnswer(fake(message('{"supported":"maybe"}')).client, defaultSettings, passage, draft)).toMatchObject({ ok: false, reason: 'unreadable' });
+});
+
+test('the usefulness check is sent the domain, what it covers, and the question with its answer, but no passage', async () => {
+  const { client, create } = fake(message('{"verdict":"trivia"}'));
+  const result = await judgeUseful(client, { ...defaultSettings, checkerModel: 'checker-y' }, 'federal', draft);
+
+  expect(result).toEqual({ ok: true, value: 'trivia', usage: { inputTokens: 900, outputTokens: 210 } });
+  const sent = request(create);
+  expect(sent.model).toBe('checker-y');
+  expect(sent.messages[0].content).toContain('Exam domain: Federal Requirements\nThis domain covers: handling and disposal');
+  expect(sent.messages[0].content).toContain(`Question: ${draft.stem}\nAnswer: No refills\nWrong choices: One refill | Five refills | Two refills`);
+  expect(sent.messages[0].content).not.toContain('<passage>');
+  expect(sent.system).toContain('when in doubt, it is not useful');
+  expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
+});
+
+test('each usefulness verdict is read, and anything else is unreadable, never useful', async () => {
+  for (const verdict of usefulVerdicts) {
+    expect(await judgeUseful(fake(message(JSON.stringify({ verdict }))).client, defaultSettings, 'federal', draft)).toMatchObject({ ok: true, value: verdict });
+  }
+  expect(await judgeUseful(fake(message('{"verdict":"fine"}')).client, defaultSettings, 'federal', draft)).toMatchObject({ ok: false, reason: 'unreadable' });
+  expect(await judgeUseful(fake(message('', { stop_reason: 'refusal', content: [] })).client, defaultSettings, 'federal', draft)).toMatchObject({ ok: false, reason: 'refused' });
+});
+
+test('the same-fact check is sent the new question and each one held, with their answers', async () => {
+  const others = [
+    { stem: 'A Schedule II prescription may be refilled how many times?', answer: 'It may not be refilled' },
+    { stem: 'How long is a Schedule III prescription valid?', answer: 'Six months' },
+  ];
+  const { client, create } = fake(message('{"same":"yes"}'));
+  const result = await asksSameFact(client, { ...defaultSettings, checkerModel: 'checker-y' }, draft, others);
+
+  expect(result).toEqual({ ok: true, value: true, usage: { inputTokens: 900, outputTokens: 210 } });
+  const sent = request(create);
+  expect(sent.model).toBe('checker-y');
+  expect(sent.messages[0].content).toBe(
+    `New question: ${draft.stem}\nAnswer: No refills\n\nExisting questions:\n1. ${others[0].stem}\n   Answer: It may not be refilled\n2. ${others[1].stem}\n   Answer: Six months`,
+  );
+  expect(sent.system).toContain('tests the same fact');
+});
+
+test('a same-fact check that says no, or says neither, is read as that', async () => {
+  const others = [{ stem: 'How long is a Schedule III prescription valid?', answer: 'Six months' }];
+  expect(await asksSameFact(fake(message('{"same":"no"}')).client, defaultSettings, draft, others)).toMatchObject({ ok: true, value: false });
+  expect(await asksSameFact(fake(message('{"same":"perhaps"}')).client, defaultSettings, draft, others)).toMatchObject({ ok: false, reason: 'unreadable' });
 });
 
 test('an unclear verdict is no answer', async () => {

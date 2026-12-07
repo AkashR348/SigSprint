@@ -62,6 +62,24 @@ test('a stem or explanation that names a choice by letter or place is dropped, s
   expect(checkDraft({ ...good, explanation: 'Refilling is prohibited, so vitamin D is wrong here and no refills is right.' }, passage, none)).toBeNull();
 });
 
+test.each([
+  'Which of the following is NOT a Schedule II requirement for refills?',
+  'All of the following apply to a Schedule II prescription EXCEPT which?',
+  'Which is the LEAST likely refill limit for a Schedule II prescription?',
+  'Which of the following is not allowed for a Schedule II prescription?',
+  'All of the following except one apply to Schedule II refills. Which?',
+])('a stem that asks for the wrong one is dropped: %s', (stem) => {
+  expect(checkDraft({ ...good, stem }, passage, none)).toBe('negative');
+});
+
+test.each([
+  'A Schedule II prescription may not be refilled. How many refills does it allow?',
+  'At least how many months may a Schedule III prescription be refilled within?',
+  'Which drug should a patient not take with grapefruit juice?',
+])('a stem that only uses the word is kept: %s', (stem) => {
+  expect(checkDraft({ ...good, stem }, passage, none)).toBeNull();
+});
+
 test('one choice far longer than another is dropped, whichever it is', () => {
   const long = 'Five refills within six months of the date it was issued';
   expect(checkDraft({ ...good, choices: ['No refills', 'One refill', long, 'Two refills'] }, passage, none)).toBe('uneven');

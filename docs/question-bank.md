@@ -23,22 +23,34 @@ the function's time limit. For each passage:
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
    sections its domain is written from, or a part of title 21 from the eCFR at the date the eCFR
    says is current. A long section is cut into stretches of at most 8,000 characters; one is used.
-2. The writer model is shown only that passage and returns drafts, each with a quote.
+2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
+   under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
+   does: trial figures, NDC numbers, pack sizes, a tablet's look, a prescriber's judgement. It
+   returns drafts, each with a quote.
 3. Code drops a draft whose shape is wrong, whose quote is not in the passage word for word, that
    has a catch-all choice ("all of the above", "A and C"), that names a choice by letter or place,
-   whose answer is the longest choice by more than two letters, or that has one choice far longer
-   than another (`check.ts`).
-4. The choices are shuffled. The checker model is shown the passage and the question without the
-   answer, and must pick the same choice.
-5. The checker model is then shown the answer, the quote and the explanation, and must find that
+   that asks for the wrong one ("which is NOT", "all EXCEPT"), whose answer is the longest choice
+   by more than two letters, or that has one choice far longer than another (`check.ts`).
+4. The choices are shuffled. The checker model judges whether the question is worth a technician
+   student's time in that domain, without the passage, and names why if not: `trivia`,
+   `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because
+   it drops the most, and the checks after it are then not paid for.
+5. The checker model is shown the passage and the question without the answer, and must pick the
+   same choice.
+6. The checker model is then shown the answer, the quote and the explanation, and must find that
    the passage bears them out.
-6. What is left is stored as `pending`, with the version of the source that was fetched: a label's
+7. The question is compared with those the bank holds from the same source that are not retired,
+   and with those this batch has kept from it: the checker model says whether any tests the same
+   fact, however it is worded. Questions from one source take this step one at a time, so two
+   alike cannot both pass by being compared at once. With nothing held, there is no call.
+8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, or the date the eCFR was current to. The link is to the source's current page,
    so the version says which edition to look for if the page has changed since.
 
-"Unclear", a different choice, a "no", a refusal or a failed call each drop the question. A stem the
-bank or the batch already holds is dropped as a duplicate. A source that cannot be fetched is counted
-in the batch and nothing replaces it.
+"Unclear", a different choice, a "no", a verdict other than useful, a "same", a refusal or a failed
+call each drop the question, under its own name in the batch's `dropped` count. A stem the bank or
+the batch already holds is dropped as a duplicate. A source that cannot be fetched is counted in
+the batch and nothing replaces it. A kept question now costs up to five model calls, not three.
 
 Three limits, each checked before anything is spent or stored:
 

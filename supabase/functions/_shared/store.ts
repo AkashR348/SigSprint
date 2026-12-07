@@ -1,6 +1,6 @@
-import type { BankDomain, Draft, Passage, Usage } from './bank.ts';
+import type { BankDomain, Draft, Known, Passage, Usage } from './bank.ts';
 import type { DropReason } from './check.ts';
-import type { ModelSettings } from './model.ts';
+import type { ModelSettings, UsefulVerdict } from './model.ts';
 
 export type BatchTotals = {
   passages: number;
@@ -24,7 +24,13 @@ export type Dropped =
   | 'checkerRefused'
   | 'checkerFailed'
   | 'supportRefused'
-  | 'supportFailed';
+  | 'supportFailed'
+  | Exclude<UsefulVerdict, 'useful'>
+  | 'usefulRefused'
+  | 'usefulFailed'
+  | 'sameFact'
+  | 'sameFactRefused'
+  | 'sameFactFailed';
 
 export type Store = {
   /** Questions a domain holds that are not retired. */
@@ -33,11 +39,16 @@ export type Store = {
   /** Batches started at or after `since`, whatever became of them. */
   batchesSince(since: Date): Promise<number>;
   startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
+  /** The newest questions held from one source that are not retired, up to `KNOWN_LIMIT`. */
+  questionsFrom(sourceUrl: string): Promise<Known[]>;
   /** Stores a checked question as pending. False when the bank already holds the same stem. */
   addQuestion(batchId: string, passage: Passage, question: Draft): Promise<boolean>;
   /** `failed`: the batch stopped on an error; its totals are what it reached. */
   finishBatch(id: string, status: 'done' | 'failed', totals: BatchTotals): Promise<void>;
 };
+
+// More than one source's questions will ever come to; past it the oldest are not compared.
+export const KNOWN_LIMIT = 200;
 
 /** The bank over Supabase's REST API, with the service role key. That key never leaves the function. */
 export function supabaseStore(url: string, serviceKey: string, fetcher: typeof fetch): Store {
@@ -65,6 +76,17 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
       const row = { id, domain, provider: settings.provider, writer_model: settings.writerModel, checker_model: settings.checkerModel };
       const response = await send('/generation_batches', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }, [409]);
       return response.status !== 409;
+    },
+    async questionsFrom(sourceUrl) {
+      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${KNOWN_LIMIT}`;
+      const rows: unknown = await (await send(`/questions?${query}`, { method: 'GET' })).json();
+      // A reply that is not the rows asked for is a failure, never "none held".
+      if (!Array.isArray(rows)) throw new Error('The bank did not list the questions held');
+      return rows.map((row: { stem?: unknown; choices?: unknown; answer?: unknown }) => {
+        const answer = Array.isArray(row.choices) && typeof row.answer === 'number' ? (row.choices[row.answer] as unknown) : undefined;
+        if (typeof row.stem !== 'string' || typeof answer !== 'string') throw new Error('The bank listed a question it cannot hold');
+        return { stem: row.stem, answer };
+      });
     },
     async addQuestion(batchId, passage, question) {
       const row = {
