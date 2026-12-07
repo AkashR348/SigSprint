@@ -74,6 +74,9 @@ export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
   orderEntry: ['34068-7', '43678-2', '34069-5'],
 };
 
+// A calculation question is written from a label's doses alone: Dosage and Administration.
+export const SUM_SECTIONS: readonly string[] = ['34068-7'];
+
 type Page = { url: string; name: string; site: 'FDA' | 'CDC'; domain: BankDomain };
 
 // Government pages read as HTML, for what no label or rule states.
@@ -386,7 +389,7 @@ export function splVersion(xml: string): string | null {
 }
 
 /** The documents a domain is written from. */
-export function docsFor(domain: BankDomain): Doc[] {
+export function docsFor(domain: BankDomain, sums = false): Doc[] {
   const fromRules: Doc[] = rules
     .filter((rule) => rule.domain === domain)
     .map((rule) => ({
@@ -399,7 +402,7 @@ export function docsFor(domain: BankDomain): Doc[] {
         return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));
-  const codes = labelSections[domain] ?? [];
+  const codes = sums ? SUM_SECTIONS : (labelSections[domain] ?? []);
   const fromLabels: Doc[] = (codes.length === 0 ? [] : labels).map((label) => ({
     kind: 'label',
     sourceTitle: `${label.brand} label, DailyMed`,
@@ -417,7 +420,7 @@ export function docsFor(domain: BankDomain): Doc[] {
       sourceUrl: page.url,
       load: async (get) => webSections(await get(page.url, true), page.site),
     }));
-  return [...fromLabels, ...fromRules, ...fromPages];
+  return sums ? fromLabels : [...fromLabels, ...fromRules, ...fromPages];
 }
 
 function pick<T>(items: readonly T[], random: () => number): T {
@@ -432,6 +435,7 @@ export async function loadPassages(
   count: number,
   fetcher: typeof fetch,
   random: () => number,
+  sums = false,
 ): Promise<Loaded> {
   // Each address is fetched once a batch: every rule asks the eCFR for the same date.
   const fetched = new Map<string, Promise<string>>();
@@ -451,7 +455,7 @@ export async function loadPassages(
   };
   // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
   // many labels, and a batch of one passage is not always a rule.
-  const docs = docsFor(domain);
+  const docs = docsFor(domain, sums);
   const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
   const chosen: Doc[] = [];
   const start = Math.min(left.length - 1, Math.floor(random() * left.length));

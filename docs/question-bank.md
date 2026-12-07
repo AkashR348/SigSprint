@@ -85,6 +85,32 @@ dropped as `outOfTime`, and the batch is closed as usual. Without it, a batch th
 would never be closed and its tokens never recorded. A call already started still has to finish,
 so the budget is set well inside the platform's limit.
 
+### Calculation questions
+
+`{ "domain": "orderEntry", "sums": true }` asks for calculation questions, which the outline puts
+under Order Entry; any other domain with `sums` is refused. The batch runs as above with four
+differences:
+
+- The passage is always a label's Dosage and Administration section, never a rule or a page.
+- The writer sets out a made-up prescription that takes at least one figure from the label, and
+  returns its arithmetic as a `sum`, such as `20 * 15 / (24 / 8)`, with the quote that holds the
+  label's figure.
+- Code works the sum itself (`sum.ts`; nothing is run as code) and drops the draft unless every
+  number in it is one the stem gives, at least one of them is in the quote, each choice is one
+  number in the same unit, and the sum comes to the marked answer exactly: `sumShape`,
+  `sumNumbers`, `sumChoices`, `sumAnswer`. The only numbers a sum may use that the stem does not
+  give are 1000, 100, 60, 24 and 7: metric prefixes, percent, and minutes, hours and days. A
+  teaspoon, an ounce or a pound is never converted, because no source the bank may cite gives
+  the figure the exam uses. Numbers in words count up to twelve ("twice" is 2).
+- In place of step 5, the checker model is shown the passage and the stem with no choices, and
+  must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
+  would hide a wrong method.
+
+The sum is checked and then left behind: the bank stores the question, its explanation and its
+quote, as for any other. What code cannot check is whether the made-up prescription is a sensible
+one and states the label's figure as the label does; the support check is asked that, and the
+person who reads the lot before it goes live checks it again.
+
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
 live project with the next `npx supabase db push --remote`.
 

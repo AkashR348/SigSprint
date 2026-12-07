@@ -121,3 +121,62 @@ test('a good request runs a batch with the settings given and answers with its r
   expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
   expect(stored[0]).not.toHaveProperty('status');
 });
+
+test('a request for sums outside Order Entry is refused before anything is fetched', async () => {
+  never.mockClear();
+  expect((await handle(post({ domain: 'medications', sums: true }), env(), { fetcher: never })).status).toBe(400);
+  expect(never).not.toHaveBeenCalled();
+});
+
+test('a request for sums writes from a dosing section, solves without the choices, and stores no sum', async () => {
+  const text = `The recommended dose is 20 mg/kg/day in divided doses every 8 hours. ${'Give at the start of a meal. '.repeat(12)}`;
+  const spl = `<document><effectiveTime value="20240415"/><versionNumber value="8"/><component><section><code code="34068-7"/><title>2 DOSAGE AND ADMINISTRATION</title><text>${text}</text></section></component><component><section><code code="34069-5"/><title>16 HOW SUPPLIED</title><text>${'Bottles of 100 tablets. '.repeat(20)}</text></section></component></document>`;
+  const draft = {
+    stem: 'A drug is dosed at 20 mg/kg/day in divided doses every 8 hours. How many mg is each dose for a child who weighs 15 kg?',
+    choices: ['100 mg', '300 mg', '37.5 mg', '900 mg'],
+    answer: 0,
+    explanation: '20 mg/kg/day times 15 kg is 300 mg a day, in 3 doses of 100 mg.',
+    quote: 'The recommended dose is 20 mg/kg/day in divided doses every 8 hours.',
+    sum: '20 * 15 / (24 / 8)',
+  };
+  const asked: Anthropic.MessageCreateParamsNonStreaming[] = [];
+  const client: ModelClient = {
+    messages: {
+      create: jest.fn(async (params: Anthropic.MessageCreateParamsNonStreaming) => {
+        asked.push(params);
+        const system = String(params.system);
+        const answer = system.includes('calculation questions for')
+          ? { questions: [draft] }
+          : system.includes('belongs in a question bank')
+            ? { verdict: 'useful' }
+            : system.includes('without its answer choices')
+              ? { solvable: 'yes', value: 100 }
+              : { supported: 'yes' };
+        return { content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 50, output_tokens: 5 } };
+      }),
+    },
+  } as unknown as ModelClient;
+  const stored: Record<string, unknown>[] = [];
+  const fetcher = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (labels.some((l) => labelXml(l.setid) === url)) return new Response(spl);
+    if (init?.method === 'GET') return new Response('[]', { headers: { 'Content-Range': '*/0' } });
+    if (init?.method === 'POST' && url.endsWith('/questions')) stored.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Response(null, { status: init?.method === 'PATCH' ? 204 : 201 });
+  });
+
+  const { status, body } = await read(await handle(post({ domain: 'orderEntry', passages: 1, perPassage: 1, sums: true }), env(), { fetcher, client: () => client }));
+
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, dropped: {} });
+  // Writer, usefulness, solver, support.
+  expect(asked).toHaveLength(4);
+  expect(String(asked[0].messages[0].content)).toContain('every 8 hours');
+  expect(String(asked[0].messages[0].content)).not.toContain('Bottles of 100');
+  const solver = String(asked[2].messages[0].content);
+  expect(solver).toContain(draft.stem);
+  expect(solver).not.toContain('300 mg');
+  expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote })]);
+  expect(stored[0]).not.toHaveProperty('sum');
+  expect(stored[0]).not.toHaveProperty('status');
+});

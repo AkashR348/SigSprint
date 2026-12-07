@@ -46,6 +46,8 @@ export type Draft = {
   answer: number;
   explanation: string;
   quote: string;
+  // A calculation question's arithmetic, such as "20 * 15 / 3". Checked, then left behind: the bank does not store it.
+  sum?: string;
 };
 
 export type Usage = { inputTokens: number; outputTokens: number };

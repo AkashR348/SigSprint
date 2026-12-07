@@ -372,6 +372,15 @@ test('a label passage is its own drug\u2019s text, from the sections its domain 
   for (const call of fetcher.mock.calls) expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
 });
 
+test('a calculation passage is a label\u2019s dosing section, never a rule or another section', async () => {
+  expect(docsFor('orderEntry', true).map((d) => d.kind)).toEqual(labels.map(() => 'label'));
+  const fetcher = serving(Object.fromEntries(labels.map((l) => [labelXml(l.setid), splFor(l.brand)])));
+  const { passages, unavailable } = await loadPassages('orderEntry', 3, fetcher, () => 0, true);
+  expect(unavailable).toBe(0);
+  expect(passages.map((p) => p.heading)).toEqual(Array.from({ length: 3 }, () => '2 DOSAGE AND ADMINISTRATION'));
+  for (const call of fetcher.mock.calls) expect(String(call[0])).toContain('dailymed.nlm.nih.gov');
+});
+
 test('a label that states no version has none, not a made-up one', () => {
   expect(splVersion(spl)).toBe('label version 8, 2024-04-15');
   expect(splVersion('<document><versionNumber value="8"/></document>')).toBeNull();

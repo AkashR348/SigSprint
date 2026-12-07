@@ -3,9 +3,11 @@ import { checkDraft, shuffleChoices, stemKey } from './check.ts';
 import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
 import type { Loaded } from './sources.ts';
 import type { BatchTotals, Dropped, Store } from './store.ts';
+import { amount, checkSum, sameNumber } from './sum.ts';
 
 // `id` is the caller's own, so a request sent twice runs once.
-export type BatchRequest = { domain: BankDomain; passages: number; perPassage: number; id?: string };
+// `sums`: calculation questions, written from a label's doses. Order Entry only, where the outline puts them.
+export type BatchRequest = { domain: BankDomain; passages: number; perPassage: number; id?: string; sums?: true };
 
 // Every passage runs at once; `budgetMs` is what keeps a call inside the function's time limit.
 export const MAX_PASSAGES = 5;
@@ -20,13 +22,15 @@ function wholeBetween(value: unknown, fallback: number, max: number): number | n
 /** The request a body asks for, or null if any part is not allowed. */
 export function parseRequest(body: unknown): BatchRequest | null {
   if (typeof body !== 'object' || body === null) return null;
-  const { domain, passages, perPassage, id } = body as Record<string, unknown>;
+  const { domain, passages, perPassage, id, sums } = body as Record<string, unknown>;
   const known = bankDomains.find((d) => d === domain);
   const p = wholeBetween(passages, 3, MAX_PASSAGES);
   const q = wholeBetween(perPassage, 2, MAX_PER_PASSAGE);
   if (known === undefined || p === null || q === null) return null;
-  if (id === undefined) return { domain: known, passages: p, perPassage: q };
-  return typeof id === 'string' && UUID.test(id) ? { domain: known, passages: p, perPassage: q, id } : null;
+  if (sums !== undefined && typeof sums !== 'boolean') return null;
+  if (sums === true && known !== 'orderEntry') return null;
+  if (id !== undefined && !(typeof id === 'string' && UUID.test(id))) return null;
+  return { domain: known, passages: p, perPassage: q, ...(id === undefined ? {} : { id }), ...(sums === true ? { sums } : {}) };
 }
 
 export type Deps = {
@@ -38,9 +42,11 @@ export type Deps = {
   // How long a batch may start new model calls for. Past it, what is left is dropped and the batch is still closed.
   budgetMs: number;
   store: Store;
-  loadPassages(domain: BankDomain, count: number): Promise<Loaded>;
-  write(passage: Passage, count: number): Promise<ModelResult<Draft[]>>;
+  loadPassages(domain: BankDomain, count: number, sums: boolean): Promise<Loaded>;
+  write(passage: Passage, count: number, sums: boolean): Promise<ModelResult<Draft[]>>;
   check(passage: Passage, question: Pick<Draft, 'stem' | 'choices'>): Promise<ModelResult<number | null>>;
+  // A calculation worked from the passage and the stem alone, with no choices shown; null when it cannot be.
+  solve(passage: Passage, stem: string): Promise<ModelResult<number | null>>;
   supports(passage: Passage, question: Draft): Promise<ModelResult<boolean>>;
   useful(domain: BankDomain, question: Draft): Promise<ModelResult<UsefulVerdict>>;
   sameFact(question: Draft, others: readonly Known[]): Promise<ModelResult<boolean>>;
@@ -75,6 +81,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     totals.usage = addUsage(totals.usage, result.usage);
     return result;
   };
+  const sums = request.sums === true;
   const stopAt = deps.now().getTime() + deps.budgetMs;
   const late = () => deps.now().getTime() >= stopAt;
   const taken = new Set<string>();
@@ -102,6 +109,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     if (typeof draft !== 'object' || draft === null) return drop('notAnObject');
     const fault = checkDraft(draft, passage.text, taken);
     if (fault !== null) return drop(fault);
+    const wrongSum = sums ? checkSum(draft) : null;
+    if (wrongSum !== null) return drop(wrongSum);
     const question = shuffleChoices(draft, deps.random);
     if (late()) return drop('outOfTime');
     // First of the model checks: most drafts that fail, fail here, and the other checks are then not paid for.
@@ -110,10 +119,18 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     if (worth.value !== 'useful') return drop(worth.value);
     if (late()) return drop('outOfTime');
     // Rule 6: a refused or failed check drops the question; it is never kept unchecked.
-    const verdict = spend(await deps.check(passage, { stem: question.stem, choices: question.choices }));
-    if (!verdict.ok) return drop(verdict.reason === 'refused' ? 'checkerRefused' : 'checkerFailed');
-    if (verdict.value === null) return drop('checkerUnclear');
-    if (verdict.value !== question.answer) return drop('checkerDisagreed');
+    if (sums) {
+      // A sum is worked again without its choices: picking the nearest of four would hide a wrong method.
+      const solved = spend(await deps.solve(passage, question.stem));
+      if (!solved.ok) return drop(solved.reason === 'refused' ? 'solverRefused' : 'solverFailed');
+      if (solved.value === null) return drop('solverUnclear');
+      if (!sameNumber(solved.value, amount(question.choices[question.answer])!.value)) return drop('solverDisagreed');
+    } else {
+      const verdict = spend(await deps.check(passage, { stem: question.stem, choices: question.choices }));
+      if (!verdict.ok) return drop(verdict.reason === 'refused' ? 'checkerRefused' : 'checkerFailed');
+      if (verdict.value === null) return drop('checkerUnclear');
+      if (verdict.value !== question.answer) return drop('checkerDisagreed');
+    }
     if (late()) return drop('outOfTime');
     const support = spend(await deps.supports(passage, question));
     if (!support.ok) return drop(support.reason === 'refused' ? 'supportRefused' : 'supportFailed');
@@ -150,13 +167,13 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
 
   let status: 'done' | 'failed' = 'failed';
   try {
-    const { passages, unavailable } = await deps.loadPassages(request.domain, request.passages);
+    const { passages, unavailable } = await deps.loadPassages(request.domain, request.passages, sums);
     totals.passages = passages.length;
     totals.sourcesUnavailable = unavailable;
     const settled = await Promise.allSettled(
       passages.map(async (passage) => {
         if (late()) return drop('outOfTime');
-        const written = spend(await deps.write(passage, request.perPassage));
+        const written = spend(await deps.write(passage, request.perPassage, sums));
         if (!written.ok) return drop(written.reason === 'refused' ? 'writerRefused' : 'writerFailed');
         totals.drafts += written.value.length;
         const each = await Promise.allSettled(written.value.map((draft) => one(passage, draft)));

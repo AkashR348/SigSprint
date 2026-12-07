@@ -50,6 +50,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     write: jest.fn(async (p: Passage) => ok([draft(`Question about ${p.sourceUrl}, what is the refill limit?`)])),
     // Agrees with wherever the shuffle put the right choice.
     check: jest.fn(async (_p: Passage, q: Pick<Draft, 'stem' | 'choices'>) => ok<number | null>(q.choices.indexOf('No refills'))),
+    solve: jest.fn(async () => ok<number | null>(100)),
     supports: jest.fn(async () => ok(true)),
     useful: jest.fn(async () => ok<UsefulVerdict>('useful')),
     sameFact: jest.fn(async () => ok(false)),
@@ -66,9 +67,10 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   const { deps, store, added, finished } = setup();
   const report = await runBatch(deps, request);
 
-  expect(deps.loadPassages).toHaveBeenCalledWith('federal', 2);
+  expect(deps.loadPassages).toHaveBeenCalledWith('federal', 2, false);
+  expect(deps.solve).not.toHaveBeenCalled();
   expect(deps.write).toHaveBeenCalledTimes(2);
-  expect(deps.write).toHaveBeenCalledWith(passage(0), 1);
+  expect(deps.write).toHaveBeenCalledWith(passage(0), 1, false);
   expect(store.startBatch).toHaveBeenCalledWith('batch-1', 'federal', defaultSettings);
   expect(added).toHaveLength(2);
   for (const row of added) {
@@ -379,4 +381,85 @@ test('a request names a known domain and stays within the limits', () => {
   for (const bad of [null, 'safety', {}, { domain: 'law' }, { domain: 'safety', passages: 6 }, { domain: 'safety', passages: 0 }, { domain: 'safety', perPassage: 1.5 }, { domain: 'safety', passages: '2' }]) {
     expect(parseRequest(bad)).toBeNull();
   }
+});
+
+const dosing: Passage = {
+  domain: 'orderEntry',
+  sourceTitle: 'Amoxil label, DailyMed',
+  sourceUrl: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=abc',
+  sourceVersion: 'label version 8, 2024-04-15',
+  heading: '2 DOSAGE AND ADMINISTRATION',
+  text: 'For mild infections the recommended dose is 20 mg/kg/day in divided doses every 8 hours.',
+};
+const sum = (over: Partial<Draft> = {}): Draft => ({
+  stem: 'Amoxicillin is dosed at 20 mg/kg/day in divided doses every 8 hours. How many mg is each dose for a child who weighs 15 kg?',
+  choices: ['100 mg', '300 mg', '37.5 mg', '900 mg'],
+  answer: 0,
+  explanation: '20 mg/kg/day times 15 kg is 300 mg a day; every 8 hours is 3 doses, so each is 100 mg.',
+  quote: 'the recommended dose is 20 mg/kg/day in divided doses every 8 hours',
+  sum: '20 * 15 / (24 / 8)',
+  ...over,
+});
+const sums = (drafts: Draft[], over: Partial<Deps> = {}) =>
+  setup({
+    loadPassages: jest.fn(async () => ({ passages: [dosing], unavailable: 0 })),
+    write: jest.fn(async () => ok(drafts)),
+    ...over,
+  });
+const sumRequest = { domain: 'orderEntry', passages: 1, perPassage: 1, sums: true } as const;
+
+test('a calculation is asked of the dosing passages, solved without its choices, and stored when the solver agrees', async () => {
+  const { deps, added, finished } = sums([sum()]);
+  await runBatch(deps, sumRequest);
+
+  expect(deps.loadPassages).toHaveBeenCalledWith('orderEntry', 1, true);
+  expect(deps.write).toHaveBeenCalledWith(dosing, 1, true);
+  // The solver is shown the stem alone; the pick-a-choice check is not used for a sum.
+  expect(deps.solve).toHaveBeenCalledWith(dosing, sum().stem);
+  expect(deps.check).not.toHaveBeenCalled();
+  expect(deps.useful).toHaveBeenCalledTimes(1);
+  expect(deps.supports).toHaveBeenCalledTimes(1);
+  expect(added).toHaveLength(1);
+  expect(added[0].question.choices[added[0].question.answer]).toBe('100 mg');
+  expect(finished[0]).toMatchObject({ status: 'done', kept: 1, dropped: {} });
+});
+
+test.each([
+  ['a sum that does not come to the answer', sum({ answer: 1 }), 'sumAnswer'],
+  ['a number the stem never gives', sum({ sum: '20 * 15 / 3' }), 'sumNumbers'],
+  ['a choice that is not an amount', sum({ choices: ['100 mg', '300 mg', 'It depends', '900 mg'] }), 'sumChoices'],
+  ['no sum at all', sum({ sum: undefined }), 'sumShape'],
+  ['a quote that is not on the label', sum({ quote: 'the recommended dose is 20 mg/kg/day in divided doses every 12 hours' }), 'quote'],
+])('%s is dropped before any model is paid for', async (_, bad, why) => {
+  const { deps, added, finished } = sums([bad]);
+  await runBatch(deps, sumRequest);
+  expect(deps.useful).not.toHaveBeenCalled();
+  expect(deps.solve).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ [why]: 1 });
+});
+
+test.each([
+  ['comes to another number', ok<number | null>(300), 'solverDisagreed'],
+  ['cannot work it', ok<number | null>(null), 'solverUnclear'],
+  ['refuses', { ok: false, reason: 'refused', usage } as const, 'solverRefused'],
+  ['fails', { ok: false, reason: 'failed', usage } as const, 'solverFailed'],
+  ['answers unreadably', { ok: false, reason: 'unreadable', usage } as const, 'solverFailed'],
+])('a calculation whose solver %s is dropped, never kept unchecked', async (_, solved, why) => {
+  const { deps, added, finished } = sums([sum()], { solve: jest.fn(async () => solved as ModelResult<number | null>) });
+  await runBatch(deps, sumRequest);
+  expect(deps.supports).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ [why]: 1 });
+  // useful and the solver were both paid for.
+  expect(finished[0].usage).toEqual({ inputTokens: 300, outputTokens: 30 });
+});
+
+test('a request for sums is allowed for Order Entry alone', () => {
+  expect(parseRequest({ domain: 'orderEntry', sums: true })).toEqual({ domain: 'orderEntry', passages: 3, perPassage: 2, sums: true });
+  expect(parseRequest({ domain: 'orderEntry', sums: false })).toEqual({ domain: 'orderEntry', passages: 3, perPassage: 2 });
+  expect(parseRequest({ domain: 'medications', sums: true })).toBeNull();
+  expect(parseRequest({ domain: 'orderEntry', sums: 'yes' })).toBeNull();
+  const id = '123e4567-e89b-42d3-a456-426614174000';
+  expect(parseRequest({ domain: 'orderEntry', sums: true, id })).toEqual({ domain: 'orderEntry', passages: 3, perPassage: 2, id, sums: true });
 });

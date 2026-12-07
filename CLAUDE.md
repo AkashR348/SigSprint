@@ -93,10 +93,13 @@ this SDK; read it before touching an Expo or React Native API.
     model call judges it useful to a technician student in its domain; another, not shown the
     answer, picks the same choice from the passage alone; another finds the quote and explanation
     borne out; and another finds no question held from the same source that tests the same fact.
+    A calculation question is written from a label's dosing section with its sum: code works the
+    sum, which may use only numbers the stem gives, one of them in the quote, and must come to the
+    answer exactly, and a model call not shown the choices must come to the same number.
     Every stored question is `pending`; the app's key can read only `published` rows, and no code
     publishes. A batch is always closed with the tokens it spent, even when it fails, and starts
     no new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,
-    `sources.test.ts`, `store.test.ts` and `handler.test.ts` assert each; `supabase/tests/run.sh`
+    `sources.test.ts`, `store.test.ts`, `sum.test.ts` and `handler.test.ts` assert each; `supabase/tests/run.sh`
     applies the migrations to an empty database in CI and tries the database rules as the app's
     key would, and only a pilot read by a person checks the model's judgement. The rest is in
     `docs/question-bank.md`.
