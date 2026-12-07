@@ -170,6 +170,13 @@ test('a count of things that are never divided is a whole number in every choice
   });
   expect(checkSum(puffs)).toBe('sumChoices');
   expect(checkSum({ ...puffs, choices: ['12 inhalations', '6 inhalations', '48 inhalations', '3 inhalations'] })).toBeNull();
+  // Plurals in -es and -ies, and a unit with words after it, are the same counted things.
+  const counted = (unit: string) => checkSum({ ...puffs, choices: ['12', '6', '48', '2.5'].map((n) => `${n} ${unit}`) });
+  for (const unit of ['patches', 'suppositories', 'capsules in all', 'pens', 'syringes']) expect(counted(unit)).toBe('sumChoices');
+  expect(amount('2 patches')).toEqual({ value: 2, unit: 'patch' });
+  expect(amount('1 patch')).toEqual({ value: 1, unit: 'patch' });
+  expect(amount('6 suppositories')).toEqual({ value: 6, unit: 'suppository' });
+  expect(amount('3 doses')).toEqual({ value: 3, unit: 'dose' });
   // Half a scored tablet is a real dose.
   const halves = draft({
     stem: 'A drug is given as 12.5 mg once daily from 25 mg tablets. How many tablets is each dose?',

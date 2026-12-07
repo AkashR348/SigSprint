@@ -31,7 +31,7 @@ the function's time limit. For each passage:
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
    sections its domain is written from; a part of title 21 from the eCFR at the date the eCFR
    says is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take turns
-   from a random start, so a domain's one rule is not lost among its pages. A long section
+   from a random start, so Patient Safety's one rule is not lost among its pages. A long section
    is cut into stretches of at most 8,000 characters; one is used.
 2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
    under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
@@ -51,14 +51,14 @@ the function's time limit. For each passage:
    the passage bears them out.
 7. The question is compared with those the bank holds from the same source that are not retired,
    and with those this batch has kept from it: the checker model says whether any tests the same
-   fact, however it is worded. A stem already kept and a full domain are checked first, since
-   they cost nothing. Within one batch, questions from one source take this step one at a time,
-   so two alike cannot both pass by being compared at once. With nothing held, there is no call.
-   What this does not cover: two batches running at the same moment do not see each other's
-   questions, and the labels are shared by Medications and the calculation batches, so run one batch at a time; and a
-   fact stated by two different sources is not compared. Each comparison sends every question
-   held from the source, so its cost grows with the source; a source that already holds 200
-   takes no more (`sourceFull`).
+   fact, however it is worded. A stem already kept and a full domain are checked first, since they
+   cost nothing. Within one batch, questions from one source take this step one at a time, so two
+   alike cannot both pass by being compared at once. With nothing held, there is no call. What this
+   does not cover: two batches running at the same moment do not see each other's questions, and the
+   labels are shared by Medications and the calculation batches, so run one batch at a time; and a
+   fact stated by two different sources is not compared. Each comparison sends every question held
+   from the source, so its cost grows with the source; a source that already holds 200 takes no more
+   (`sourceFull`).
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, the date the eCFR was current to, or the date a page states. The link is to
    the source's current page, so the version says which edition to look for if the page has
@@ -116,12 +116,12 @@ differences:
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
   would hide a wrong method.
 
-The sum is checked and not stored: the bank holds the question, its explanation and its quote,
-as for any other. The call's answer lists each kept question's stem with its sum under `sums`, so
-the person who reads the lot can set the working beside the explanation; a batch whose answer
-has no `sums` was not a calculation batch. What code cannot check is whether the made-up prescription is a sensible
-one and states the label's figure as the label does; the support check is asked that, and the
-person who reads the lot before it goes live checks it again.
+The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
+for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the
+person who reads the lot can set the working beside the explanation; a batch whose answer has no
+`sums` was not a calculation batch. What code cannot check is whether the made-up prescription is a
+sensible one and states the label's figure as the label does; the support check is asked that, and
+the person who reads the lot before it goes live checks it again.
 
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
 live project with the next `npx supabase db push --remote`.
@@ -201,7 +201,11 @@ parts, so its calls ask for 4 passages; the others ask for 5. With `perPassage` 
 | `safety` | 2 | 20 |
 | `orderEntry` | 2 | 20 |
 
-That is 86 drafts in close to the exam's shares. The checks drop some, so the pilot is the first 50
+Those were the pilot's calls. Order Entry has since changed: a plain call reads only its three
+FDA parts, so it takes at most 3 passages, and its label questions come from calculation calls
+(`sums`), which may ask for 5.
+
+That was 86 drafts in close to the exam's shares. The checks drop some, so the pilot is the first 50
 or so that survive; a domain that comes out short gets one more call. Each call answers with its
 batch's totals.
 
