@@ -42,7 +42,10 @@ the function's time limit. For each passage:
 7. The question is compared with those the bank holds from the same source that are not retired,
    and with those this batch has kept from it: the checker model says whether any tests the same
    fact, however it is worded. Questions from one source take this step one at a time, so two
-   alike cannot both pass by being compared at once. With nothing held, there is no call.
+   alike cannot both pass by being compared at once. With nothing held, there is no call. A
+   source that already holds 200 takes no more (`sourceFull`): that is as many as are compared.
+   Two batches running at the same moment do not see each other's questions, and the labels are
+   shared by three domains, so run one batch at a time.
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, or the date the eCFR was current to. The link is to the source's current page,
    so the version says which edition to look for if the page has changed since.
@@ -62,6 +65,9 @@ Three limits, each checked before anything is spent or stored:
 
 A batch that breaks partway is closed as `failed` with the tokens it had spent, so the cost report
 stays whole.
+
+`20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
+live project with the next `npx supabase db push`.
 
 The source list is in `sources.ts`: the 24 labels the drug cards cite, and parts 1304, 1305, 1306
 and 1317 of 21 CFR. A new source is added there, and `sources.test.ts` holds it to a primary site.

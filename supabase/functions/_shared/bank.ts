@@ -24,6 +24,9 @@ export const domainAsks: Record<BankDomain, string> = {
 // A question the bank already holds from the same source: its stem and the text of its answer.
 export type Known = { stem: string; answer: string };
 
+// The most questions one source may hold: all of them are shown to the same-fact check, so past this none is added.
+export const SOURCE_LIMIT = 200;
+
 // One stretch of a primary source, exactly as the model is shown it.
 export type Passage = {
   domain: BankDomain;

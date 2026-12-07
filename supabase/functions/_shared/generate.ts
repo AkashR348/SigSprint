@@ -1,4 +1,4 @@
-import { addUsage, bankDomains, noUsage, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
+import { addUsage, bankDomains, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
 import { checkDraft, shuffleChoices, stemKey } from './check.ts';
 import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
 import type { Loaded } from './sources.ts';
@@ -85,7 +85,11 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   // One question at a time per source, so two that ask the same fact cannot both pass by being compared at once.
   const turns = new Map<string, Promise<void>>();
   const inTurn = (url: string, job: () => Promise<void>): Promise<void> => {
-    const run = (turns.get(url) ?? Promise.resolve()).then(job);
+    const run = (turns.get(url) ?? Promise.resolve()).then(job).catch((error: unknown) => {
+      // A write that failed may still have landed: the next question from this source reads the bank afresh.
+      held.delete(url);
+      throw error;
+    });
     turns.set(url, run.catch(() => {}));
     return run;
   };
@@ -109,6 +113,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     if (!support.value) return drop('unsupported');
     await inTurn(passage.sourceUrl, async () => {
       const known = await heldFrom(passage.sourceUrl);
+      // Past the limit the bank would hold questions this comparison was never shown.
+      if (known.length >= SOURCE_LIMIT) return drop('sourceFull');
       if (known.length > 0) {
         const same = spend(await deps.sameFact(question, known));
         if (!same.ok) return drop(same.reason === 'refused' ? 'sameFactRefused' : 'sameFactFailed');

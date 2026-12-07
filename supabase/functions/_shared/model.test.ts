@@ -112,7 +112,9 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.model).toBe('checker-y');
   expect(sent.messages[0].content).toContain('Exam domain: Federal Requirements\nThis domain covers: handling and disposal');
   expect(sent.messages[0].content).toContain(`Question: ${draft.stem}\nAnswer: No refills\nWrong choices: One refill | Five refills | Two refills`);
+  // It takes no passage at all: usefulness is judged from the question, truth from the source elsewhere.
   expect(sent.messages[0].content).not.toContain('<passage>');
+  expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
 });

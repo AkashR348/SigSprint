@@ -1,4 +1,4 @@
-import type { BankDomain, Draft, Known, Passage, Usage } from './bank.ts';
+import { SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
 import { parseRequest, runBatch, type Deps } from './generate.ts';
 import { defaultSettings, type ModelResult, type ModelSettings, type UsefulVerdict } from './model.ts';
 import type { BatchTotals } from './store.ts';
@@ -186,6 +186,25 @@ test('two drafts in one batch that ask the same fact are compared one after the 
   expect(sameFact).toHaveBeenCalledTimes(1);
   expect(sameFact.mock.calls[0][1]).toEqual([{ stem: added[0].question.stem, answer: 'No refills' }]);
   expect(finished[0]).toMatchObject({ drafts: 2, kept: 1, dropped: { sameFact: 1 } });
+});
+
+test('a source that already holds as many questions as can be compared takes no more', async () => {
+  const full = Array.from({ length: SOURCE_LIMIT }, (_, i) => ({ stem: `Held question ${i}?`, answer: 'An answer' }));
+  const { deps, added, finished } = setup({}, 0, full);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(deps.sameFact).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { sourceFull: 1 } });
+});
+
+test('after a write fails, the next question from that source is compared with a fresh read of the bank', async () => {
+  const first = draft('How many refills does a Schedule II prescription allow?');
+  const second = draft('Which refill limit applies to a Schedule II prescription?');
+  const { deps, store } = setup({ write: jest.fn(async () => ok([first, second])) });
+  // The write is refused to our eyes, though the row may have landed.
+  store.addQuestion.mockRejectedValueOnce(new Error('The bank answered 500'));
+  await expect(runBatch(deps, { ...request, passages: 1 })).rejects.toThrow('The bank answered 500');
+  expect(store.questionsFrom).toHaveBeenCalledTimes(2);
 });
 
 test('passages from different sources are not compared with each other', async () => {

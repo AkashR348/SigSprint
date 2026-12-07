@@ -12,7 +12,7 @@ const UNEVEN_LETTERS = 25;
 const CATCH_ALL = /\b(all|none|both|neither) of (the above|these|those|the (choices|answers|options))\b|\bboth [a-d] and [a-d]\b/i;
 // A stem that asks for the wrong one: right only by what a list leaves out, which no source line proves.
 const NEGATIVE = /\b(NOT|EXCEPT|LEAST)\b/;
-const NEGATIVE_PHRASE = /\bwhich (of the following |one )?(is|are|was|were|does|do|would|should|can) not\b|\ball (of the following|of these) except\b/i;
+const NEGATIVE_PHRASE = /\bwhich (of the following |one )?(is|are|was|were|does|do|would|should|can) not\b|\ball (of the following|of these) except\b|\b(which|what) [^?]*\bleast (likely|appropriate|accurate|correct)\b/i;
 // A whole choice such as "A and C" or "B & D only".
 const LETTER_PAIR = /^\(?[A-D]\)? ?(and|or|&) ?\(?[A-D]\)?( only)?\.?$/;
 // "Choice B", "option (C)", "the first choice", or a sentence opening "B is correct". Capitals only, so "answer a patient" passes.

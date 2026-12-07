@@ -68,6 +68,7 @@ test.each([
   'Which is the LEAST likely refill limit for a Schedule II prescription?',
   'Which of the following is not allowed for a Schedule II prescription?',
   'All of the following except one apply to Schedule II refills. Which?',
+  'Which refill limit is least likely to apply to a Schedule II prescription?',
 ])('a stem that asks for the wrong one is dropped: %s', (stem) => {
   expect(checkDraft({ ...good, stem }, passage, none)).toBe('negative');
 });
@@ -75,6 +76,7 @@ test.each([
 test.each([
   'A Schedule II prescription may not be refilled. How many refills does it allow?',
   'At least how many months may a Schedule III prescription be refilled within?',
+  'Which schedule has the least potential for abuse under the Controlled Substances Act?',
   'Which drug should a patient not take with grapefruit juice?',
 ])('a stem that only uses the word is kept: %s', (stem) => {
   expect(checkDraft({ ...good, stem }, passage, none)).toBeNull();

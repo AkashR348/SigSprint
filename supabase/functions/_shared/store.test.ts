@@ -1,6 +1,6 @@
-import type { Passage } from './bank.ts';
+import { SOURCE_LIMIT, type Passage } from './bank.ts';
 import { defaultSettings } from './model.ts';
-import { KNOWN_LIMIT, supabaseStore } from './store.ts';
+import { supabaseStore } from './store.ts';
 
 const passage: Passage = {
   domain: 'federal',
@@ -58,7 +58,7 @@ test('the questions held from a source are asked for by its address, newest firs
   const { url, method, headers } = sent(fetcher);
   expect(method).toBe('GET');
   expect(url).toBe(
-    `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${KNOWN_LIMIT}`,
+    `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${SOURCE_LIMIT}`,
   );
   expect(headers.apikey).toBe('service-key');
 });
