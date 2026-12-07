@@ -67,7 +67,9 @@ test('markup reads as the plain text a person sees, with a hard space as a space
   // A name every object has is not an entity, and a number that is no character stays as written.
   expect(plain('&constructor; &toString; &#x110000; &#99999999;')).toBe('&constructor; &toString; &#x110000; &#99999999;');
   // Marks nobody sees are not handed on, or a quote would carry them.
-  expect(plain('hydro&shy;chloro&#8203;thiazide\u00ad \u200c25\ufeff mg')).toBe('hydrochlorothiazide 25 mg');
+  expect(plain('hydro&shy;chloro&#8203;thiazide\u00ad \u200c25\ufeff mg&lrm;&rlm;\u200e\u200f\u2060\u2064')).toBe('hydrochlorothiazide 25 mg');
+  // A `>` inside a quoted value does not end the tag.
+  expect(plain('<a data-x="a>b" title=\'c>d\'>link</a> text')).toBe('link text');
 });
 
 test('a label gives its top-level sections, each with its subsections', () => {
@@ -234,6 +236,9 @@ test('code, hidden text and a site\u2019s own header never pass for the article'
       },
     ],
   });
+  // A link within the page that is words stays in its sentence, and a name inside another attribute's value is not that attribute.
+  const worded = `<main><h1>Title</h1><div role="main" aria-label="the role of main"><p class="a hidden b" title="show hidden text">See the <a href="#dose">dosing table</a> below.<a href="#fn2">[2]</a> <a href='#top'>Back to top</a></p></div></main>`;
+  expect(webSections(worded, 'CDC').sections).toEqual([{ code: '', heading: 'Title', text: 'See the dosing table below.' }]);
   // With no date box, an FDA page has no version: another <time> on it is not its date.
   expect(webSections(page.replace('node-current-date', 'other'), 'FDA').version).toBeNull();
 });
@@ -362,6 +367,8 @@ test('a label passage is its own drug\u2019s text, from the sections its domain 
     expect(p.text).not.toContain('starting dosage');
   }
   expect(fetcher.mock.calls.map((c) => String(c[0])).sort()).toEqual(passages.map((p) => labelXml(p.sourceUrl.split('setid=')[1])).sort());
+  // Every fetch carries a time limit, so a source that hangs is given up on.
+  for (const call of fetcher.mock.calls) expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
 });
 
 test('a label that states no version has none, not a made-up one', () => {

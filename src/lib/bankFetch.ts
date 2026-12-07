@@ -21,7 +21,11 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 // The bank's own limits on a stem and an explanation, and generous ones where it sets none.
 const MAX = { stem: 400, explanation: 600, choice: 300, title: 300, url: 500 };
 
-const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= max;
+// Characters that cannot be seen on screen, as the server's `check.ts` refuses them. Written as ranges: Hermes may not know `\p{Cf}`.
+const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u0600-\u0605\u061C\u06DD\u070F\u08E2\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB]|\uD834[\uDD73-\uDD7A]|\uDB40[\uDC00-\uDC7F]/;
+
+const text = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max && !UNSEEN.test(value);
 
 function primarySource(url: unknown): url is string {
   if (!text(url, MAX.url) || !url.startsWith('https://')) return false;

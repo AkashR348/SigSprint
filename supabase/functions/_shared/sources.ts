@@ -1,4 +1,5 @@
 import type { BankDomain, Passage } from './bank.ts';
+import { UNSEEN } from './check.ts';
 
 // Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card.
 export const labels: readonly { brand: string; setid: string }[] = [
@@ -117,6 +118,8 @@ export const pages: readonly Page[] = [
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
 export const PASSAGE_CHARS = 8000;
+// A source that hangs is given up on, so it cannot hold a batch to the platform's own limit.
+export const SOURCE_TIMEOUT_MS = 20000;
 const MIN_PASSAGE_CHARS = 200;
 
 export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setid}`;
@@ -138,6 +141,11 @@ const entities = new Map<string, string>([
   ['apos', "'"],
   ['nbsp', ' '],
   ['shy', ''],
+  ['lrm', ''],
+  ['rlm', ''],
+  ['zwj', ''],
+  ['zwnj', ''],
+  ['ZeroWidthSpace', ''],
   ['ldquo', '\u201c'],
   ['rdquo', '\u201d'],
   ['lsquo', '\u2018'],
@@ -160,12 +168,16 @@ const entities = new Map<string, string>([
 const named = (whole: string, name: string) => entities.get(name) ?? (ANY_CASE.has(name.toLowerCase()) ? entities.get(name.toLowerCase()) : undefined) ?? whole;
 // A number that is no character stays as written.
 const numbered = (whole: string, code: number) => (Number.isInteger(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole);
-// Soft hyphens and zero-width marks: on the page but never seen, and a quote would carry them.
-const UNSEEN_MARKS = /[\u00ad\u200b-\u200d\ufeff]/g;
+// Soft hyphens, zero-width and direction marks: on the page but never seen. A question that held
+// one is refused, so a passage never does.
+const UNSEEN_MARKS = new RegExp(UNSEEN.source, 'g');
+// A whole tag: a quoted attribute value may hold a `>`.
+const TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
 
 /** Markup as the plain text a reader sees. */
 export function plain(xml: string): string {
   return xml
+    .replace(TAG, ' ')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x([0-9a-f]+);/gi, (whole, hex: string) => numbered(whole, parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (whole, dec: string) => numbered(whole, Number(dec)))
@@ -241,20 +253,27 @@ function elements(html: string, wanted: Wanted): Found[] {
   return out;
 }
 
-function without(html: string, wanted: Wanted): string {
+/** The markup without each element picked, or without those picked whose own content also passes `too`. */
+function without(html: string, wanted: Wanted, too: (inner: string) => boolean = () => true): string {
   let out = '';
   let from = 0;
   for (const el of elements(html, wanted)) {
+    if (!too(html.slice(el.inner, el.close))) continue;
     out += `${html.slice(from, el.open)} `;
     from = el.end;
   }
   return out + html.slice(from);
 }
 
+const ATTRIBUTE = /([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+
 /** An attribute's value, however it is quoted; '' for one with no value, undefined for one not there. */
 function attribute(attributes: string, name: string): string | undefined {
-  const m = new RegExp(`(?:^|\\s)${name}(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+)))?(?=\\s|$)`, 'i').exec(attributes);
-  return m === null ? undefined : (m[1] ?? m[2] ?? m[3] ?? '');
+  // Read one attribute at a time, so a name inside another's value is not taken for it.
+  for (const m of attributes.matchAll(ATTRIBUTE)) {
+    if (m[1].toLowerCase() === name) return m[2] ?? m[3] ?? m[4] ?? '';
+  }
+  return undefined;
 }
 const classes = (attributes: string) => (attribute(attributes, 'class') ?? '').split(/\s+/);
 
@@ -280,9 +299,10 @@ const notArticle: Wanted = (name, attributes) =>
   CUT_TAGS.has(name) ||
   classes(attributes).some((c) => CUT_CLASSES.has(c)) ||
   attribute(attributes, 'hidden') !== undefined ||
-  attribute(attributes, 'aria-hidden') === 'true' ||
-  // A link within the page is a footnote mark or "Back to Top", not a sentence.
-  (name === 'a' && (attribute(attributes, 'href') ?? '').startsWith('#'));
+  attribute(attributes, 'aria-hidden') === 'true';
+// A link within the page that is only a footnote number or "Back to Top"; one that is words stays in its sentence.
+const inPage: Wanted = (name, attributes) => name === 'a' && (attribute(attributes, 'href') ?? '').startsWith('#');
+const isMark = (inner: string) => /^(\[?\d{1,3}\]?|[*\u2020\u2021]|back to top)$/i.test(plain(inner));
 // A section that is mostly the names of other pages gives a writer nothing to quote.
 const MOSTLY_LINKS = 0.5;
 
@@ -310,7 +330,7 @@ export function webSections(html: string, site: Page['site']): WebPage {
   const date = dated === undefined ? undefined : DATE.exec(around.slice(dated.inner, dated.close))?.[1];
   const version = date === undefined ? null : site === 'FDA' ? `content current as of ${date}` : `page dated ${date}`;
 
-  const article = without(whole.slice(main[0].inner, main[0].close), notArticle);
+  const article = without(without(whole.slice(main[0].inner, main[0].close), notArticle), inPage, isMark);
   // A raised link is a footnote mark; a raised figure, as in "mg/m2", is part of the sentence.
   const body = tablesAsText(dropMarks(article));
   const sections: Section[] = [];
@@ -327,16 +347,7 @@ export function webSections(html: string, site: Page['site']): WebPage {
 }
 
 /** Without each <sup> that holds a link; a raised or lowered figure left joins its word, as on the page. */
-function dropMarks(html: string): string {
-  let out = '';
-  let from = 0;
-  for (const el of elements(html, (name) => name === 'sup')) {
-    if (!/<a\b/i.test(html.slice(el.inner, el.close))) continue;
-    out += `${html.slice(from, el.open)} `;
-    from = el.end;
-  }
-  return (out + html.slice(from)).replace(/<\/?su[pb]\b[^>]*>/gi, '');
-}
+const dropMarks = (html: string) => without(html, (name) => name === 'sup', (inner) => /<a\b/i.test(inner)).replace(/<\/?su[pb]\b[^>]*>/gi, '');
 
 /** A long text as stretches of at most `size`, each ending at a sentence where one is near. */
 export function windows(text: string, size: number = PASSAGE_CHARS): string[] {
@@ -424,7 +435,10 @@ export async function loadPassages(
   const fetched = new Map<string, Promise<string>>();
   const get: Get = (url, exact = false) => {
     const read = async () => {
-      const response = await fetcher(url, { headers: { Accept: 'application/xml, application/json, text/html' } });
+      const response = await fetcher(url, {
+        headers: { Accept: 'application/xml, application/json, text/html' },
+        signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
+      });
       if (!response.ok) throw new Error(`${url} answered ${response.status}`);
       if (exact && (response.redirected || (response.url !== '' && response.url !== url))) throw new Error(`${url} has moved`);
       return response.text();

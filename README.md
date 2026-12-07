@@ -19,4 +19,4 @@ Scan the QR code with the Expo Go app, or press `w` for the web preview.
 npm run lint && npm run typecheck && npm test
 ```
 
-Project rules are in `CLAUDE.md`. The question bank's backend is in `supabase`; `docs/question-bank.md` says how to set it up.
+Project rules are in `CLAUDE.md`. The question bank's backend is in `supabase`; `docs/question-bank.md` says how to set it up. To report a security problem, see `SECURITY.md`.
