@@ -45,6 +45,8 @@ test('a sum that uses the stem and the quote and comes to the answer passes', ()
   // Arithmetic that leaves a stray last place is still the same number.
   expect(sameNumber(0.1 + 0.2, 0.3)).toBe(true);
   expect(sameNumber(100, 100.001)).toBe(false);
+  // The allowance does not grow with the amount.
+  expect(sameNumber(5_000_000, 5_000_000.004)).toBe(false);
 });
 
 test('a draft with no sum, a sum that is not one, or a bare number is dropped', () => {
@@ -57,8 +59,8 @@ test('a draft with no sum, a sum that is not one, or a bare number is dropped', 
 test('a number the stem does not give is not allowed, whatever the quote holds', () => {
   // 3 doses a day is stated nowhere: it has to be worked from "every 8 hours".
   expect(checkSum(draft({ sum: '20 * 15 / 3' }))).toBe('sumNumbers');
-  // 2.2 lb to the kg has no source the bank may cite.
-  expect(checkSum(draft({ stem: 'Amoxicillin is dosed at 20 mg/kg/day. How many mg a day for a child of 33 lb?', sum: '20 * 33 / 2.2', choices: ['300 mg', '660 mg', '30 mg', '150 mg'] }))).toBe('sumNumbers');
+  // A conversion the stem does not give has no source the bank may cite.
+  expect(checkSum(draft({ stem: 'Amoxicillin is dosed at 20 mg/kg/day. How many mg a day for a child of 33 units of weight?', sum: '20 * 33 / 2.2', choices: ['300 mg', '660 mg', '30 mg', '150 mg'] }))).toBe('sumNumbers');
   const quoteOnly = draft({ stem: 'How many mg is each dose of amoxicillin for a child who weighs 15 kg, given every 8 hours?' });
   expect(checkSum(quoteOnly)).toBe('sumNumbers');
   expect(SUM_CONSTANTS).toEqual([1000, 100, 60, 24, 7]);
@@ -126,6 +128,17 @@ test('choices must each be one number with one unit, all different', () => {
   // A bare number has no unit, and three decimal places is more than a syringe or a balance reads.
   expect(checkSum(draft({ choices: ['100', '300', '37.5', '900'] }))).toBe('sumChoices');
   expect(checkSum(draft({ choices: ['100 mg', '300 mg', '0.375 mg', '900 mg'] }))).toBe('sumChoices');
+});
+
+test('a household measure or pounds is refused, since nothing the bank may cite converts it', () => {
+  expect(checkSum(draft({ stem: draft().stem.replace('15 kg', '15 lb') }))).toBe('sumUnits');
+  expect(checkSum(draft({ choices: ['100 tsp', '300 tsp', '37.5 tsp', '900 tsp'] }))).toBe('sumUnits');
+  expect(checkSum(draft({ explanation: 'One teaspoon is 5 mL, so each dose is 100 mg.' }))).toBe('sumUnits');
+});
+
+test('a choice below zero is not an amount', () => {
+  expect(checkSum(draft({ choices: ['100 mg', '-300 mg', '37.5 mg', '900 mg'] }))).toBe('sumChoices');
+  expect(checkSum(draft({ choices: ['-100 mg', '-300 mg', '-37.5 mg', '-900 mg'] }))).toBe('sumChoices');
 });
 
 test('an answer the sum does not come to exactly is dropped', () => {

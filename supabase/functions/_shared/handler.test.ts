@@ -175,7 +175,7 @@ test('a request for sums writes from a dosing section, solves without the choice
   expect(String(asked[0].messages[0].content)).not.toContain('Bottles of 100');
   const solver = String(asked[2].messages[0].content);
   expect(solver).toContain(draft.stem);
-  expect(solver).not.toContain('300 mg');
+  for (const choice of draft.choices) expect(solver).not.toContain(choice);
   expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote })]);
   expect(stored[0]).not.toHaveProperty('sum');
   expect(stored[0]).not.toHaveProperty('status');

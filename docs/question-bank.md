@@ -105,6 +105,7 @@ differences:
     uses it (`sumFigure`). Where the quote holds a dose, the figure must be a dose: a shared
     "every 8 hours" does not carry a stem that states another dose. One of the five numbers
     above is never the figure;
+  - no teaspoon, tablespoon, ounce, pound, cup, pint or grain appears anywhere in it (`sumUnits`);
   - no trailing zero ("5.0 mg") and no point without a digit before it (".5 mL") is shown in the
     stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;
   - each choice is one number with a unit, the same unit for all four, to at most two decimal

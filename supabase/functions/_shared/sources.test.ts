@@ -382,6 +382,10 @@ test('a calculation passage is a label\u2019s dosing section, never a rule or an
   const { passages, unavailable } = await loadPassages('orderEntry', 3, fetcher, () => 0, true);
   expect(unavailable).toBe(0);
   expect(passages.map((p) => p.heading)).toEqual(Array.from({ length: 3 }, () => '2 DOSAGE AND ADMINISTRATION'));
+  for (const p of passages) {
+    expect(p.text).toContain('starting dosage');
+    expect(p.text).not.toContain('is indicated to reduce the risk');
+  }
   for (const call of fetcher.mock.calls) expect(String(call[0])).toContain('dailymed.nlm.nih.gov');
 });
 

@@ -1,6 +1,6 @@
 import type { Draft } from './bank.ts';
 
-export type SumDropReason = 'sumShape' | 'sumWriting' | 'sumNumbers' | 'sumFigure' | 'sumChoices' | 'sumAnswer';
+export type SumDropReason = 'sumShape' | 'sumWriting' | 'sumUnits' | 'sumNumbers' | 'sumFigure' | 'sumChoices' | 'sumAnswer';
 
 // What a sum may use without a line of the label: metric prefixes, percent, minutes, hours and days. No household
 // measure and no pounds to kilograms: neither has a source this bank may cite.
@@ -30,9 +30,12 @@ export function figuresIn(text: string): Figure[] {
   }));
 }
 
-/** Whether two amounts are the same number, whatever arithmetic left in the last place. */
+// Measures with no source the bank may cite for the figure the exam uses.
+const NO_SOURCE = /\b(tsp|teaspoons?|tbsp|tablespoons?|oz|ounces?|lbs?|pounds?|cups?|pints?|quarts?|gallons?|grains?)\b/i;
+
+/** Whether two amounts are the same number, whatever arithmetic left in the last place. Amounts have two decimal places at most. */
 export function sameNumber(a: number, b: number): boolean {
-  return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  return Math.abs(a - b) <= 1e-6;
 }
 
 /** Every number a text states, in figures ("1,000", "2.5") or in words up to twelve ("twice" is 2). */
@@ -91,6 +94,7 @@ export function checkSum(draft: Draft): SumDropReason | null {
   if (value === null || value <= 0 || !/[+\-*/]/.test(draft.sum ?? '')) return 'sumShape';
   const shown = [draft.stem, draft.explanation, ...draft.choices];
   if (shown.some((text) => TRAILING_ZERO.test(text) || NAKED_POINT.test(text))) return 'sumWriting';
+  if (shown.some((text) => NO_SOURCE.test(text))) return 'sumUnits';
   const used = numbersIn(draft.sum ?? '');
   // The stem must give the label's figure too: a student is asked to work a sum, not to recall a label.
   const given = [...numbersIn(draft.stem), ...SUM_CONSTANTS];
@@ -106,7 +110,8 @@ export function checkSum(draft: Draft): SumDropReason | null {
   if (carried.length === 0) return 'sumFigure';
   const amounts = draft.choices.map(amount);
   if (amounts.some((a) => a === null || a.unit === '' || a.unit !== amounts[0]?.unit)) return 'sumChoices';
-  if (draft.choices.some((c) => THREE_PLACES.test(c))) return 'sumChoices';
+  // A minus sign would be read past, and no amount dispensed is below zero.
+  if (draft.choices.some((c) => THREE_PLACES.test(c) || /[-\u2212\u2013]\s*\d/.test(c))) return 'sumChoices';
   const values = amounts.map((a) => a!.value);
   if (values.some((v, i) => values.some((w, j) => i < j && sameNumber(v, w)))) return 'sumChoices';
   return sameNumber(values[draft.answer], value) ? null : 'sumAnswer';
