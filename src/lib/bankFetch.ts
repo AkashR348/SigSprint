@@ -45,7 +45,8 @@ export function toQuestion(row: unknown): Question | null {
 }
 
 /** A stem with only its letters and digits, as the bank's own duplicate check reads it. */
-export const stemKey = (stem: string) => stem.toLowerCase().replace(/[^a-z0-9]+/g, '');
+// Stripped before lowercasing, as the server does: the other order would keep a Kelvin sign as a k.
+export const stemKey = (stem: string) => stem.replace(/[^a-zA-Z0-9]+/g, '').toLowerCase();
 
 type Reply = Awaited<ReturnType<Fetcher>>;
 

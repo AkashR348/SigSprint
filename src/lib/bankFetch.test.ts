@@ -167,4 +167,6 @@ test.each([
 test("a stem's key is its letters and digits, as the bank's own duplicate check reads it", () => {
   expect(stemKey('How long: 2 years?')).toBe(stemKey('how long 2 YEARS'));
   expect(stemKey('How long: 2 years?')).toBe('howlong2years');
+  // The Kelvin sign lowercases to k; the server strips it first, so it must not count as a letter here either.
+  expect(stemKey('300 \u212A')).toBe('300');
 });
