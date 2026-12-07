@@ -20,6 +20,9 @@ const FIGURE = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(%|[a-zA-Z\u00b5]
 // A time is how often or how long, and stands beside a label's dose in most sentences.
 const TIMES = ['hour', 'hr', 'h', 'day', 'd', 'week', 'wk', 'minute', 'min', 'month', 'year'];
 
+// Things that are counted, never divided. A tablet is not here: half a scored tablet is a real dose.
+const WHOLE_ONLY = ['inhalation', 'puff', 'spray', 'actuation', 'capsule', 'patch', 'inhaler', 'dose', 'refill'];
+
 export type Figure = { value: number; unit: string };
 
 /** Each number that carries a unit, such as 20 mg/kg/day or 8 hours. "250 mg/5 mL" is 250 mg and 5 mL. */
@@ -116,6 +119,8 @@ export function checkSum(draft: Draft): SumDropReason | null {
   // A minus sign would be read past, and no amount dispensed is below zero.
   if (draft.choices.some((c) => THREE_PLACES.test(c) || /[-\u2212\u2013]\s*\d/.test(c))) return 'sumChoices';
   const values = amounts.map((a) => a!.value);
+  // Nobody takes 1.2 inhalations: a choice like that gives itself away as wrong.
+  if (WHOLE_ONLY.includes(amounts[0]!.unit) && !values.every((v) => Number.isInteger(v))) return 'sumChoices';
   if (values.some((v, i) => values.some((w, j) => i < j && sameNumber(v, w)))) return 'sumChoices';
   return sameNumber(values[draft.answer], value) ? null : 'sumAnswer';
 }

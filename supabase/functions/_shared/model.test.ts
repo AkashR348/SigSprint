@@ -221,6 +221,11 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   expect(sent.system).toContain('Never use a household measure');
   expect(sent.system).toContain('comes out exactly');
   expect(sent.system).toContain('Never ask the student to choose or adjust a dose');
+  // What the first live batch got wrong: bare totals, a choice nobody could take, wrong choices explained wrongly.
+  expect(sent.system).toContain('A bare total of milligrams over a course is the weakest kind');
+  expect(sent.system).toContain('never an amount nobody could dispense or take');
+  expect(sent.system).toContain('says nothing about the wrong choices');
+  expect(sent.system).toContain('counted one way only');
   expect(asked(sent).properties.questions.items.required).toEqual(['stem', 'choices', 'answer', 'explanation', 'quote', 'sum']);
 });
 

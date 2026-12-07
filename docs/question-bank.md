@@ -31,7 +31,7 @@ the function's time limit. For each passage:
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
    sections its domain is written from; a part of title 21 from the eCFR at the date the eCFR
    says is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take turns
-   from a random start, so a domain's few rules are not lost among its 24 labels. A long section
+   from a random start, so a domain's one rule is not lost among its pages. A long section
    is cut into stretches of at most 8,000 characters; one is used.
 2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
    under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
@@ -55,7 +55,7 @@ the function's time limit. For each passage:
    they cost nothing. Within one batch, questions from one source take this step one at a time,
    so two alike cannot both pass by being compared at once. With nothing held, there is no call.
    What this does not cover: two batches running at the same moment do not see each other's
-   questions, and the labels are shared by three domains, so run one batch at a time; and a
+   questions, and the labels are shared by Medications and the calculation batches, so run one batch at a time; and a
    fact stated by two different sources is not compared. Each comparison sends every question
    held from the source, so its cost grows with the source; a source that already holds 200
    takes no more (`sourceFull`).
@@ -109,7 +109,8 @@ differences:
   - no trailing zero ("5.0 mg") and no point without a digit before it (".5 mL") is shown in the
     stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;
   - each choice is one number with a unit, the same unit for all four, to at most two decimal
-    places (`sumChoices`);
+    places, and a whole number where the unit is counted and never divided, such as an
+    inhalation or a capsule (`sumChoices`);
   - the sum comes to the marked answer exactly, with no rounding (`sumAnswer`).
 - In place of step 5, the checker model is shown the passage and the stem with no choices, and
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
@@ -133,7 +134,7 @@ added there, and a new kind of source is first approved as rule 7 says.
 | Medications | The 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
 | Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR. |
 | Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides); the FDA's pages on tall man lettering, MedWatch, serious adverse events and medication errors; the CDC's pages on hand hygiene and VAERS. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
-| Order Entry | The same labels' dosage, strengths and how supplied sections; and from the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). |
+| Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
 
 An FDA or CDC page is read as HTML (`webSections`): the one element marked as the main content,
 without scripts, navigation, date boxes, share links, reference lists, footnote marks and text

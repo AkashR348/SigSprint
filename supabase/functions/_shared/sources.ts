@@ -66,12 +66,11 @@ export const rules: readonly Rule[] = [
 ];
 
 // The label sections a domain is written from, by their LOINC section codes. Patient Safety has none:
-// a label's warnings are adverse effects, which the outline puts under Medications.
+// a label's warnings are adverse effects, which the outline puts under Medications. Order Entry has
+// none either: a label's dosing text read as fact is a Medications question, so it is read for sums alone.
 export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
   // Indications, contraindications, adverse reactions, drug interactions.
   medications: ['34067-9', '34070-3', '34084-4', '34073-7'],
-  // Dosage and administration, dosage forms and strengths, how supplied.
-  orderEntry: ['34068-7', '43678-2', '34069-5'],
 };
 
 // A calculation question is written from a label's doses alone: Dosage and Administration.

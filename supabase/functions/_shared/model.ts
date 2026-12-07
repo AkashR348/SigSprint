@@ -60,7 +60,7 @@ If the passage has nothing a technician exam would ask in this domain, or cannot
 
 const SUM_WRITER_SYSTEM = `You write multiple-choice calculation questions for the PTCB's Pharmacy Technician Certification Exam (PTCE).
 
-You are given the dosing section of one drug's FDA label. Write calculation questions of the kind a pharmacy technician works at order entry: a quantity to dispense, a volume per dose, a dose from a body weight in kilograms, a total daily dose, a days' supply. Each question sets out a short made-up prescription or order and takes at least one figure from the label.
+You are given the dosing section of one drug's FDA label. Write calculation questions of the kind a pharmacy technician works at order entry. Ask first for what a technician works out at the counter: a quantity to dispense (tablets, capsules, millilitres, inhalers), a days' supply, or a volume per dose. A dose from a body weight in kilograms or a total daily dose is fair too. A bare total of milligrams over a course is the weakest kind: write one only when the passage supports nothing better. Each question sets out a short made-up prescription or order and takes at least one figure from the label.
 
 Each question must follow all of these:
 - The stem gives every number the student needs, including the label's own figure, stated as the label states it. It names the drug and says which unit the answer is in.
@@ -69,9 +69,11 @@ Each question must follow all of these:
 - Every number in "sum" is one the stem gives. The only others allowed are 1000 (milligrams in a gram, micrograms in a milligram, millilitres in a litre), 100 (percent), 60, 24 and 7 (minutes, hours and days). At least one number in "sum" is in the quote.
 - Never use a household measure (teaspoon, tablespoon, ounce, drop), pounds, or any other conversion: give weights in kilograms and volumes in millilitres.
 - Choose the made-up numbers so the answer comes out exactly, with no rounding, to at most two decimal places. Write a number below 1 with a leading zero ("0.5 mL") and never write a trailing zero ("5 mg", not "5.0 mg").
-- It has exactly four answer choices and exactly one is correct. Each choice is one number with the same unit, such as "7.5 mL". The three wrong ones are what a student gets from a real slip: dividing where they should multiply, leaving out the doses per day or the number of days, a decimal point one place off. Never a number chosen at random.
+- It has exactly four answer choices and exactly one is correct. Each choice is one number with the same unit, such as "7.5 mL". The three wrong ones are what a student gets from a real slip: dividing where they should multiply, leaving out the doses per day or the number of days, a decimal point one place off. Never a number chosen at random, and never an amount nobody could dispense or take, such as 1.2 inhalations or 4.5 capsules. A sum of one step, where every wrong choice is the answer with its decimal point moved, is not worth asking: build the question so it takes two steps or more.
 - "answer" is the position of the correct choice, counting from 0.
-- "explanation" shows the working in one or two plain sentences.
+- "explanation" shows the working for the correct answer in one or two plain sentences, and says nothing about the wrong choices.
+- The stem ends with one plain question that names the unit once, such as "How many tablets are dispensed?".
+- A count over time is asked so it can be counted one way only: say how many doses or how many days, never leave the student to decide whether the first day counts.
 - Never name a choice by its letter or its place: the choices are put in a new order afterwards.
 - The stem asks one thing, asks it positively, and never says "the passage", "the label above" or "according to the text".
 - The dose in the made-up prescription is one the label gives for that use. Never ask the student to choose or adjust a dose: the question is the arithmetic, not the judgement.

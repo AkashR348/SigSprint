@@ -160,6 +160,27 @@ test('a choice below zero is not an amount', () => {
   expect(checkSum(draft({ choices: ['-100 mg', '-300 mg', '-37.5 mg', '-900 mg'] }))).toBe('sumChoices');
 });
 
+test('a count of things that are never divided is a whole number in every choice', () => {
+  const puffs = draft({
+    stem: 'Albuterol is ordered as 2 inhalations every 4 hours. How many inhalations is that in 24 hours?',
+    quote: '2 inhalations by oral inhalation repeated every 4 to 6 hours',
+    sum: '2 * 24 / 4',
+    explanation: 'Every 4 hours is 6 doses, and 6 times 2 is 12 inhalations.',
+    choices: ['12 inhalations', '6 inhalations', '48 inhalations', '1.2 inhalations'],
+  });
+  expect(checkSum(puffs)).toBe('sumChoices');
+  expect(checkSum({ ...puffs, choices: ['12 inhalations', '6 inhalations', '48 inhalations', '3 inhalations'] })).toBeNull();
+  // Half a scored tablet is a real dose.
+  const halves = draft({
+    stem: 'A drug is given as 12.5 mg once daily from 25 mg tablets. How many tablets is each dose?',
+    quote: 'the recommended starting dose is 12.5 mg once daily',
+    sum: '12.5 / 25',
+    explanation: '12.5 mg from a 25 mg tablet is 0.5 tablet.',
+    choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
+  });
+  expect(checkSum(halves)).toBeNull();
+});
+
 test('an answer the sum does not come to exactly is dropped', () => {
   expect(checkSum(draft({ answer: 1 }))).toBe('sumAnswer');
   expect(checkSum(draft({ choices: ['100.4 mg', '300 mg', '37.5 mg', '900 mg'] }))).toBe('sumAnswer');
