@@ -61,6 +61,8 @@ test('markup reads as the plain text a person sees, with a hard space as a space
     'Anyone \u2014 patients \u2013 or \u201ctopping off\u201d a provider\u2019s dispenser',
   );
   expect(plain('&unknown; stays')).toBe('&unknown; stays');
+  // A name in another case is another character, except the few every page writes either way.
+  expect(plain('5&NBSP;mg &AMP; &Mdash; &Micro;')).toBe('5 mg & &Mdash; &Micro;');
 });
 
 test('a label gives its top-level sections, each with its subsections', () => {
@@ -265,6 +267,18 @@ test('an FDA part gives only the sections approved, never the rest of the part',
     expect(again.passages).toHaveLength(fda.length);
     for (const p of again.passages) expect(p.heading).toMatch(/Allowed\.$/);
   }
+});
+
+test('a batch of one passage starts with any kind of source, not always a rule', async () => {
+  const fda = rules.filter((r) => r.domain === 'orderEntry');
+  const fetcher = serving({
+    [TITLES_URL]: titles,
+    ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])),
+    ...Object.fromEntries(labels.map((l) => [labelXml(l.setid), splFor(l.brand)])),
+  });
+  const hostOf = async (spin: number) => new URL((await loadPassages('orderEntry', 1, fetcher, () => spin)).passages[0].sourceUrl).host;
+  expect(await hostOf(0)).toBe('www.ecfr.gov');
+  expect(await hostOf(0.99)).toBe('dailymed.nlm.nih.gov');
 });
 
 test('a Patient Safety passage comes from an approved page, read as the article it is', async () => {

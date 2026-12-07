@@ -127,7 +127,8 @@ export const ruleXml = (date: string, part: string) =>
   `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-21.xml?part=${part}`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
-// Names are case-sensitive: `&Prime;` is not `&prime;`.
+// Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
+const ANY_CASE = new Set(['amp', 'lt', 'gt', 'quot', 'apos', 'nbsp']);
 const entities: Record<string, string> = {
   amp: '&',
   lt: '<',
@@ -161,7 +162,7 @@ export function plain(xml: string): string {
     .replace(/<[^>]*>/g, ' ')
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name] ?? entities[name.toLowerCase()] ?? whole)
+    .replace(/&([a-z]+);/gi, (whole, name: string) => entities[name] ?? (ANY_CASE.has(name.toLowerCase()) ? entities[name.toLowerCase()] : whole))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -379,11 +380,13 @@ export async function loadPassages(
     fetched.set(url, known);
     return known;
   };
-  // Kinds take turns, so a domain's few rules and pages are not lost among its many labels.
+  // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
+  // many labels, and a batch of one passage is not always a rule.
   const docs = docsFor(domain);
   const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
   const chosen: Doc[] = [];
-  for (let turn = 0; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {
+  const start = Math.min(left.length - 1, Math.floor(random() * left.length));
+  for (let turn = start; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {
     const group = left[turn % left.length];
     if (group.length > 0) chosen.push(...group.splice(Math.min(group.length - 1, Math.floor(random() * group.length)), 1));
   }
