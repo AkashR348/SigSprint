@@ -261,6 +261,9 @@ test('a long text is cut at sentences and loses nothing', () => {
 test('every source is a primary site, and every label is a drug card’s own label', () => {
   const cardUrls = drugCards.map((c) => c.source.url);
   for (const label of labels) expect(cardUrls).toContain(labelPage(label.setid));
+  // The writer reads every card's label but the two DailyMed serves no XML for.
+  const read = labels.map((l) => l.brand);
+  expect(drugCards.map((c) => c.brand).filter((brand) => !read.includes(brand)).sort()).toEqual(['Flomax', 'Glucophage']);
   const hosts = (['medications', 'federal', 'safety', 'orderEntry'] as const).flatMap((d) => docsFor(d).map((doc) => new URL(doc.sourceUrl).host));
   expect(new Set(hosts)).toEqual(new Set(['dailymed.nlm.nih.gov', 'www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
   for (const page of pages) expect(page.url).toMatch(page.site === 'FDA' ? /^https:\/\/www\.fda\.gov\// : /^https:\/\/www\.cdc\.gov\//);
