@@ -150,8 +150,10 @@ The source list is in `sources.ts`, and `sources.test.ts` holds each to its site
 from DailyMed's XML service by its set id. A company that takes over a brand files a new label under
 a new set id, and the old one then answers 404 there while its page still opens: the batch's answer
 names it under `unavailable`, and the set id is changed in `sources.ts` and on the drug card once
-the card is checked against the new label. Glucophage and Flomax have no brand label of their own
-on that service, so the writer reads neither; their drug cards still cite the last brand label's
+the card is checked against the new label. The old set id stays on the label's entry as `was`,
+so step 7 still compares a new question with those stored under the old page. Glucophage and
+Flomax have no brand label of their own on that service, so the writer reads neither; their drug
+cards still cite the last brand label's
 page. A new source is added there, and a new kind of source is first approved as rule 7 says.
 
 | Domain | Written from |

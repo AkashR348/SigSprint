@@ -3,7 +3,8 @@ import { UNSEEN } from './check.ts';
 
 // Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card.
 // Glucophage and Flomax are not here: DailyMed serves no XML for the brand's own label of either.
-export const labels: readonly { brand: string; setid: string }[] = [
+// `was`: set ids the label was filed under before; the bank still holds questions that cite their pages.
+export const labels: readonly { brand: string; setid: string; was?: readonly string[] }[] = [
   { brand: 'Zestril', setid: '838c2d78-d2d8-4981-9ec9-e50ef9e1a5d8' },
   { brand: 'Cozaar', setid: '9949448f-c3b9-44ee-94ed-c1aca8c90f39' },
   { brand: 'Norvasc', setid: 'abd6a2ca-40c2-485c-bc53-db1c652505ed' },
@@ -11,7 +12,7 @@ export const labels: readonly { brand: string; setid: string }[] = [
   { brand: 'Lasix', setid: '2c9b4d8f-0770-482d-a9e6-9c616a440b1a' },
   { brand: 'Lipitor', setid: 'a60cc18b-0631-4cf0-b021-9f52224ece65' },
   { brand: 'Crestor', setid: '325a5d0e-9a72-4015-9fcd-1655fb504cee' },
-  { brand: 'Plavix', setid: 'de8b0b67-eb25-4684-83b5-7ad785314227' },
+  { brand: 'Plavix', setid: 'de8b0b67-eb25-4684-83b5-7ad785314227', was: ['01b14603-8f29-4fa3-8d7e-9d523f802e0b'] },
   { brand: 'Eliquis', setid: 'e9481622-7cc6-418a-acb6-c5450daae9b0' },
   { brand: 'Januvia', setid: 'f85a48d0-0407-4c50-b0fa-7673a160bf01' },
   { brand: 'Lantus', setid: 'd5e07a0c-7e14-4756-9152-9fea485d654a' },
@@ -21,7 +22,7 @@ export const labels: readonly { brand: string; setid: string }[] = [
   { brand: 'Zoloft', setid: 'fda754f6-d0f3-4dce-a17a-927d64f912f7' },
   { brand: 'Lexapro', setid: '13bb8267-1cab-43e5-acae-55a4d957630a' },
   { brand: 'Xanax', setid: 'bb5cf72e-3a41-41a8-9a38-80f974eca33f' },
-  { brand: 'Ambien', setid: '747949c5-2c91-4909-8a07-71b6826f8e97' },
+  { brand: 'Ambien', setid: '747949c5-2c91-4909-8a07-71b6826f8e97', was: ['c36cadf4-65a4-4466-b409-c82020b42452'] },
   { brand: 'Zithromax', setid: 'db52b91e-79f7-4cc1-9564-f2eee8e31c45' },
   { brand: 'Singulair', setid: '482dcc92-b47f-4ea6-854a-f5ac2aea7842' },
   { brand: 'Ventolin HFA', setid: 'd92c5d6b-ff10-4087-36a2-1cfc464cb967' },
@@ -124,6 +125,10 @@ export const SOURCE_TIMEOUT_MS = 20000;
 const MIN_PASSAGE_CHARS = 200;
 
 export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setid}`;
+/** The pages a label's questions were stored under before its set id changed; none for any other source. */
+export function earlierUrls(sourceUrl: string): string[] {
+  return (labels.find((l) => labelPage(l.setid) === sourceUrl)?.was ?? []).map(labelPage);
+}
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
 export const rulePage = (rule: Pick<Rule, 'part' | 'chapter'>) =>
   `https://www.ecfr.gov/current/title-21/chapter-${rule.chapter}/part-${rule.part}`;

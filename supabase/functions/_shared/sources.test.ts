@@ -3,6 +3,7 @@ import {
   docsFor,
   ecfrSections,
   labelPage,
+  earlierUrls,
   labels,
   labelXml,
   loadPassages,
@@ -428,4 +429,17 @@ test('a source that cannot be read is counted and not replaced', async () => {
   const { passages, unavailable } = await loadPassages('medications', 3, serving({}), () => 0);
   expect(passages).toEqual([]);
   expect(unavailable).toBe(3);
+});
+
+test("a label whose set id changed still answers for the page its questions were stored under", () => {
+  const plavix = labels.find((l) => l.brand === 'Plavix')!;
+  expect(earlierUrls(labelPage(plavix.setid))).toEqual(['https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01b14603-8f29-4fa3-8d7e-9d523f802e0b']);
+  const ambien = labels.find((l) => l.brand === 'Ambien')!;
+  expect(earlierUrls(labelPage(ambien.setid))).toEqual(['https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c36cadf4-65a4-4466-b409-c82020b42452']);
+  // A label never moved, a rule and an unknown address have none.
+  expect(earlierUrls(labelPage(labels.find((l) => l.brand === 'Lasix')!.setid))).toEqual([]);
+  expect(earlierUrls('https://www.ecfr.gov/current/title-21/chapter-II/part-1306')).toEqual([]);
+  // No old set id is still read, or is another label's.
+  const old = labels.flatMap((l) => l.was ?? []);
+  expect(labels.filter((l) => old.includes(l.setid))).toEqual([]);
 });

@@ -122,7 +122,7 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.messages[0].content).not.toContain('<passage>');
   expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
-  expect(sent.system).toContain('only the total weight of drug');
+  expect(sent.system).toContain('only the total amount of drug, in micrograms, milligrams, grams, units');
   expect(sent.system).toContain('a choice carries words that do not answer the stem');
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
