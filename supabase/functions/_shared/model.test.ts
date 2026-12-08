@@ -61,6 +61,8 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.messages[0].content).toContain('Write up to 2 questions');
   expect(sent.system).toContain('exactly one is correct');
   expect(sent.system).toContain('Never name a choice by its letter');
+  expect(sent.system).toContain('The stem never hands over its answer');
+  expect(sent.system).toContain('if the answer can be picked without knowing the fact');
   // What the exam asks, and what it never does.
   expect(sent.messages[0].content).toContain('This domain covers: federal rules for storing, handling and disposing');
   expect(sent.system).toContain('figures from clinical trials');
@@ -102,6 +104,7 @@ test('the support check is sent the marked answer, the quote and the explanation
   expect(sent.messages[0].content).toContain(`Explanation: ${draft.explanation}`);
   expect(sent.system).toContain('"must" where the passage says "should"');
   expect(sent.system).toContain('such as a row of a dosing table for the weight or age');
+  expect(sent.system).toContain('No tablet may be split unless the passage says it is scored');
 });
 
 test('a support check that says no, or says neither, is not a yes', async () => {
@@ -124,6 +127,7 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.system).toContain('when in doubt, it is not useful');
   expect(sent.system).toContain('summed over the days of a course is trivia');
   expect(sent.system).toContain('a choice carries words that do not answer the stem');
+  expect(sent.system).toContain("it uses the answer's own key word");
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
@@ -152,6 +156,7 @@ test('the same-fact check is sent the new question and each one held, with their
     `New question: ${draft.stem}\nAnswer: No refills\n\nExisting questions:\n1. ${others[0].stem}\n   Answer: It may not be refilled\n2. ${others[1].stem}\n   Answer: Six months`,
   );
   expect(sent.system).toContain('tests the same fact');
+  expect(sent.system).toContain('or held once in this domain and took out');
 });
 
 test('a same-fact check that says no, or says neither, is read as that', async () => {
@@ -229,6 +234,9 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   // With no strength in the passage a sum is still asked, as a dose or a volume.
   expect(sent.system).toContain('ask for a dose, a daily dose or a volume per dose instead');
   expect(sent.system).toContain('never an amount nobody could dispense or take');
+  expect(sent.system).toContain('A tablet or capsule is dispensed whole');
+  expect(sent.system).toContain('unless the passage itself says the tablet is scored');
+  expect(sent.system).toContain('Name a strength only if the passage gives it');
   expect(sent.system).toContain('says nothing about the wrong choices');
   expect(sent.system).toContain('counted one way only');
   // A sum must not come to a figure the label's own table rounds differently.

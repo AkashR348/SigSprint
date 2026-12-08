@@ -49,8 +49,8 @@ export type Store = {
   batchesSince(since: Date): Promise<number>;
   /** False when a batch with this id already exists: the request was sent twice. */
   startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
-  /** The questions held from one source that are not retired, newest first, up to `SOURCE_LIMIT`. */
-  questionsFrom(sourceUrl: string): Promise<Known[]>;
+  /** What one source holds, with what was retired from it in this domain, newest first, up to `SOURCE_LIMIT`. */
+  questionsFrom(sourceUrl: string, domain: BankDomain): Promise<Known[]>;
   /** Stores a checked question as pending. False when the bank already holds the same stem. */
   addQuestion(batchId: string, passage: Passage, question: Draft): Promise<boolean>;
   /** `failed`: the batch stopped on an error; its totals are what it reached. */
@@ -84,8 +84,9 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
       const response = await send('/generation_batches', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }, [409]);
       return response.status !== 409;
     },
-    async questionsFrom(sourceUrl) {
-      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${SOURCE_LIMIT}`;
+    async questionsFrom(sourceUrl, domain) {
+      // A question retired under another domain was judged for that domain, so its fact may be asked here.
+      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&or=(status.neq.retired,domain.eq.${domain})&order=created_at.desc&limit=${SOURCE_LIMIT}`;
       const rows: unknown = await (await send(`/questions?${query}`, { method: 'GET' })).json();
       // A reply that is not the rows asked for is a failure, never "none held".
       if (!Array.isArray(rows)) throw new Error('The bank did not list the questions held');

@@ -100,9 +100,9 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   let room = deps.cap - live;
   // What the bank holds from each source, read once and added to as this batch keeps questions.
   const held = new Map<string, Promise<Known[]>>();
-  const heldFrom = (url: string) => {
+  const heldFrom = (url: string, domain: BankDomain) => {
     // A label whose set id changed is one source: what was kept under its old page is compared too.
-    if (!held.has(url)) held.set(url, Promise.all([url, ...earlierUrls(url)].map((u) => deps.store.questionsFrom(u))).then((lists) => lists.flat()));
+    if (!held.has(url)) held.set(url, Promise.all([url, ...earlierUrls(url)].map((u) => deps.store.questionsFrom(u, domain))).then((lists) => lists.flat()));
     return held.get(url)!;
   };
   // One question at a time per source, so two that ask the same fact cannot both pass by being compared at once.
@@ -136,7 +136,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     }
     const mended = draft !== written;
     if (fault !== null) return drop(fault);
-    const wrongSum = sums ? checkSum(draft) : null;
+    const wrongSum = sums ? checkSum(draft, passage.text) : null;
     if (wrongSum !== null) return drop(wrongSum);
     const question = shuffleChoices(draft, deps.random);
     if (late()) return drop('outOfTime');
@@ -174,7 +174,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
         room += 1;
         drop(why);
       };
-      const known = await heldFrom(passage.sourceUrl);
+      const known = await heldFrom(passage.sourceUrl, passage.domain);
       // Past the limit the bank would hold questions this comparison was never shown.
       if (known.length >= SOURCE_LIMIT) return release('sourceFull');
       if (known.length > 0) {

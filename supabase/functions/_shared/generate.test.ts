@@ -31,7 +31,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     batchesSince: jest.fn(async (_since: Date) => 3),
     startBatch: jest.fn(async (_id: string, _d: BankDomain, _s: ModelSettings) => true),
     // A new list each time, as a fresh read of the bank is.
-    questionsFrom: jest.fn(async (_url: string) => [...held]),
+    questionsFrom: jest.fn(async (_url: string, _d: BankDomain) => [...held]),
     addQuestion: jest.fn(async (batchId: string, p: Passage, question: Draft) => {
       added.push({ batchId, passage: p, question });
       return true;
@@ -89,7 +89,7 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   // The usefulness check sees the stored question and its domain.
   expect((deps.useful as jest.Mock).mock.calls[0]).toEqual(['federal', added[0].question]);
   // Nothing is held from either source, so there is nothing to compare with and no call is paid for.
-  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl);
+  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl, passage(0).domain);
   expect(deps.sameFact).not.toHaveBeenCalled();
   // Four calls a passage: writer, usefulness, checker, support.
   const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
@@ -152,7 +152,7 @@ test('a question is compared with those the bank holds from its source, and drop
   const { deps, store, added, finished } = setup({ sameFact: jest.fn(async () => ok(true)) }, 0, held);
   await runBatch(deps, { ...request, passages: 1 });
   expect(store.questionsFrom).toHaveBeenCalledTimes(1);
-  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl);
+  expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl, passage(0).domain);
   const [question, others] = (deps.sameFact as jest.Mock).mock.calls[0];
   expect(question.choices[question.answer]).toBe('No refills');
   expect(others).toEqual(held);
@@ -597,6 +597,13 @@ test("a calculation's choices are amounts and are never reworded", async () => {
   expect(deps.reword).not.toHaveBeenCalled();
   expect(added).toEqual([]);
   expect(finished[0].dropped).toEqual({ longest: 1 });
+});
+
+test('the bank is asked for what a source holds under the batch\'s own domain', async () => {
+  const { deps, store } = setup();
+  await runBatch(deps, { domain: passage(0).domain, passages: 1, perPassage: 1 });
+  for (const [, domain] of store.questionsFrom.mock.calls) expect(domain).toBe(passage(0).domain);
+  expect(store.questionsFrom).toHaveBeenCalled();
 });
 
 test("a question from a label whose set id changed is compared with what was kept under its old page", async () => {

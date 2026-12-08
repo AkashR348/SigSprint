@@ -55,21 +55,29 @@ the function's time limit. For each passage:
 4. The choices are shuffled. The checker model judges whether the question is worth a technician
    student's time in that domain, without the passage, and names why if not: `trivia`,
    `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because
-   it drops the most, and the checks after it are then not paid for.
+   it drops the most, and the checks after it are then not paid for. A stem that hands over its
+   answer is `poorlyFormed`: it uses the answer's own key word, or only one choice fits its wording
+   or grammar. The writer is told the same and to read each draft as a student who has not seen
+   the passage. Code cannot tell, so only those two calls and the person who reads the lot guard
+   it.
 5. The checker model is shown the passage and the question without the answer, and must pick the
    same choice.
 6. The checker model is then shown the answer, the quote and the explanation, and must find that
    the passage bears them out.
 7. The question is compared with those the bank holds from the same source that are not retired,
-   and with those this batch has kept from it: the checker model says whether any tests the same
-   fact, however it is worded. A stem already kept and a full domain are checked first, since they
-   cost nothing. Within one batch, questions from one source take this step one at a time, so two
-   alike cannot both pass by being compared at once. With nothing held, there is no call. What this
-   does not cover: two batches running at the same moment do not see each other's questions, and the
-   labels are shared by Medications and the calculation batches, so run one batch at a time; and a
-   fact stated by two different sources is not compared. Each comparison sends every question held
-   from the source, so its cost grows with the source; a source that already holds 200 takes no more
-   (`sourceFull`).
+   with those retired from it in the batch's own domain, and with those this batch has kept from it:
+   the checker model says whether any tests the same fact, however it is worded. A stem already kept
+   and a full domain are checked first, since they cost nothing. Within one batch, questions from
+   one source take this step one at a time, so two alike cannot both pass by being compared at once.
+   With nothing held, there is no call. What this does not cover: two batches running at the same
+   moment do not see each other's questions, and the labels are shared by Medications and the
+   calculation batches, so run one batch at a time; and a fact stated by two different sources is
+   not compared. Each comparison sends every question listed, so its cost grows with the source; a
+   source that already lists 200, retired ones counted, takes no more (`sourceFull`). A retired
+   question counts in its own domain so that a fact judged not worth asking there, or asked badly,
+   is not written again in other words; one retired under another domain was judged for that domain,
+   and its fact may still be asked here. The cost is that a fact whose only question was retired for
+   a flaw of its own is not asked again in that domain from that source.
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, the date the eCFR was current to, or the date a page states. The link is to
    the source's current page, so the version says which edition to look for if the page has
@@ -124,7 +132,8 @@ differences:
     stem, the explanation or a choice (`sumWriting`), as the Patient Safety questions teach;
   - each choice is one number with a unit, the same unit for all four, to at most two decimal
     places, and a whole number where the unit is counted and never divided, such as an
-    inhalation or a capsule; a tablet is counted in halves (`sumChoices`);
+    inhalation or a capsule; a tablet is counted in halves, and part of a tablet is the answer
+    only where the passage says a tablet is scored or may be halved (`sumChoices`);
   - the sum comes to the marked answer exactly, with no rounding (`sumAnswer`).
 - In place of step 5, the checker model is shown the passage and the stem with no choices, and
   must come to the same number (`solverDisagreed`, `solverUnclear`). Picking the nearest of four
@@ -135,6 +144,13 @@ differences:
   or leave the question out, the solver to answer that it cannot work a question whose sum differs
   from it (`solverUnclear`), and the support check to say no (`unsupported`). Code cannot read a
   table, so only those three model calls and the person who reads the lot guard this.
+- A tablet is split only where the label says it is scored or says to give half a tablet, and never
+  where a strength the passage gives makes up the dose whole. The writer and the support check are
+  told so, and code drops an answer of part of a tablet where the passage has no word of scoring or
+  of halving a tablet. Code cannot see a whole count made up of half-tablet doses, and the passage
+  is one stretch of the dosing section, which seldom says whether a tablet is scored or lists every
+  strength, so the person who reads the lot checks a split or an odd strength against the label's
+  How Supplied section.
 
 The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
 for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the
@@ -143,8 +159,10 @@ person who reads the lot can set the working beside the explanation; a batch who
 sensible one and states the label's figure as the label does; the support check is asked that, and
 the person who reads the lot before it goes live checks it again.
 
-`20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
-live project with the next `npx supabase db push --remote`.
+`20261207010000_source_index.sql` adds an index for the list of what a source holds, and
+`20261208000000_source_index_retired.sql` remakes it to cover retired rows, which that list now
+reads. Each reaches the live project with the next `npx supabase db push --remote`, which is run
+before the function that needs it is deployed.
 
 The source list is in `sources.ts`, and `sources.test.ts` holds each to its site. A new source is
 added there, and a new kind of source is first approved as rule 7 says.
@@ -260,9 +278,10 @@ from generation_batches;
 
 Every pilot question is then read against its source by hand, and its domain is checked too: a
 label's warnings hold adverse effects the exam outline puts under Medications, not Patient Safety.
-One that passes is published. One that fails is retired, never deleted, so its stem is not written
-again. Each update changes a row only while it is still `pending`; an answer of zero rows means
-someone else has already judged it, and the two reviews are compared before anything else is done.
+One that passes is published. One that fails is retired, never deleted, so neither its stem nor, in
+its domain, its fact is written again from that source. Each update changes a row only while it is
+still `pending`; an answer of zero rows means someone else has already judged it, and the two
+reviews are compared before anything else is done.
 
 ```sql
 update questions set status = 'published' where id = '<id>' and status = 'pending';

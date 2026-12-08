@@ -93,8 +93,8 @@ this SDK; read it before touching an Expo or React Native API.
     draft that fails only on its choices' lengths is sent back once for new choices, which are then
     checked like any others); a model call judges it useful to a technician student in its domain;
     another, not shown the answer, picks the same choice from the passage alone; another finds the
-    quote and explanation borne out; and another finds no question held from the same source that
-    tests the same fact.
+    quote and explanation borne out; and another finds no question held from the same source, or
+    retired from it in the same domain, that tests the same fact.
     A calculation question is written from a label's dosing section with its sum: code works the
     sum, which may use only numbers the stem gives, with a figure stated as the quote states it,
     and must come to the answer exactly, and a model call not shown the choices must come to the

@@ -28,6 +28,11 @@ const WHOLE_ONLY = [
 ];
 
 const HALVED = ['tablet', 'tab'];
+// What a label says where a tablet may be halved; "not scored" and "unscored" say the opposite.
+const NOT_SCORED = /\b(?:not|non|un)[- ]?scored\b/gi;
+// "Half" counts only beside a tablet: "half-life" and "reduce the dose by half" say nothing of splitting one.
+const MAY_HALVE =
+  /\bscored\b|\u00bd|\b(?:one[- ])?half(?: of)? (?:an? |one |the )?(?:[\w.-]+ ){0,3}tab(?:let)?s?\b|\btab(?:let)?s? (?:may|can|should) be (?:split|broken|divided|halved)\b|\binto halves\b|\bhalf[- ]tab(?:let)?s?\b/i;
 
 export type Figure = { value: number; unit: string };
 
@@ -106,7 +111,7 @@ export function amount(choice: string): { value: number; unit: string } | null {
  * Why a calculation draft is dropped, or null. Its sum may use only numbers the stem gives and `SUM_CONSTANTS`,
  * must use a figure the stem states as its quote does, and must come to the answer exactly.
  */
-export function checkSum(draft: Draft): SumDropReason | null {
+export function checkSum(draft: Draft, passage: string): SumDropReason | null {
   const value = typeof draft.sum === 'string' ? evaluate(draft.sum) : null;
   if (value === null || value <= 0 || !/[+\-*/]/.test(draft.sum ?? '')) return 'sumShape';
   const shown = [draft.stem, draft.explanation, ...draft.choices];
@@ -138,6 +143,8 @@ export function checkSum(draft: Draft): SumDropReason | null {
   const counted = amounts[0]!.unit.split(/ (?:per|in|a|an|each|every|for|of) /)[0].split(' ');
   const step = counted.some((word) => WHOLE_ONLY.includes(word)) ? 1 : counted.some((word) => HALVED.includes(word)) ? 0.5 : null;
   if (step !== null && !values.every((v) => Number.isInteger(v / step))) return 'sumChoices';
+  // Part of a tablet is the answer only where the passage says a tablet may be halved.
+  if (step === 0.5 && !Number.isInteger(values[draft.answer]) && !MAY_HALVE.test(passage.replace(NOT_SCORED, ''))) return 'sumChoices';
   if (values.some((v, i) => values.some((w, j) => i < j && sameNumber(v, w)))) return 'sumChoices';
   return sameNumber(values[draft.answer], value) ? null : 'sumAnswer';
 }
