@@ -72,7 +72,8 @@ type Rule = {
   part: string;
   // The one subpart read from a part whose other subparts are about something else.
   subpart?: string;
-  // The one section read, asked for alone and linked to, from a part too large to fetch whole.
+  // The one section read, asked for alone and linked to: its part is too large to fetch whole, or
+  // is another domain's source under its own link.
   section?: string;
   name: string;
   chapter: 'I' | 'II' | 'XVII';
@@ -149,8 +150,15 @@ export const rules: readonly Rule[] = [
     only: ['266.500', '266.505', '266.506', '266.507'],
   },
   { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
-  // The Drug Facts label: the same part Order Entry reads, another section.
-  { part: '201', name: 'Labeling', chapter: 'I', agency: 'FDA', domain: 'safety', only: ['201.66'] },
+  // Asked for alone so that it has a link of its own: Order Entry's questions cite part 201's.
+  {
+    part: '201',
+    section: '201.66',
+    name: 'Format and Content Requirements for Over-the-Counter (OTC) Drug Product Labeling',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'safety',
+  },
   {
     title: 29,
     part: '1910',
@@ -276,6 +284,15 @@ export const pages: readonly Page[] = [
     name: 'Vaccine Administration: During Vaccination',
     site: 'CDC',
     domain: 'safety',
+    // The rest is routes, sites and needle charts.
+    only: [
+      'Vaccine Preparation',
+      'Single-dose Vial (SDV)',
+      'Manufacturer-Filled Syringe (MFS)',
+      'Multidose Vial (MDV)',
+      'Filling Syringes',
+      'Remember to label each syringe with:',
+    ],
   },
   {
     url: 'https://www.cdc.gov/vaccines/hcp/administration/after.html',
@@ -306,12 +323,32 @@ export const pages: readonly Page[] = [
     name: 'Chapter 5: Vaccine Storage and Handling',
     site: 'CDC',
     domain: 'safety',
+    // The rest is equipment and temperatures, which the outline puts under Medications.
+    only: [
+      'Storing Vaccine',
+      'Temperature Excursions (Out-of-Range Temperatures)',
+      'Vaccine and Equipment Disposal',
+      'Predrawing Vaccines',
+    ],
   },
   {
     url: 'https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-6-vaccine-administration.html',
     name: 'Chapter 6: Vaccine Administration',
     site: 'CDC',
     domain: 'safety',
+    // The rest is assessment, injection technique and references.
+    only: [
+      'Infection Control',
+      'Choose the Correct Vaccine',
+      'Check the Expiration Date of the Vaccine or Diluent',
+      'Reconstitute Lyophilized Vaccine',
+      'Choose the Correct Supplies to Administer Vaccines by Injection',
+      'Filling Syringes',
+      'Vaccine and Supply Disposal',
+      'Managing Acute Reactions after Vaccination',
+      'Reporting an Adverse Event',
+      'Vaccine Administration Errors',
+    ],
   },
   {
     url: 'https://www.cdc.gov/injection-safety/hcp/infection-control/index.html',
@@ -357,6 +394,14 @@ export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailym
 /** The pages a label's questions were stored under before its set id changed; none for any other source. */
 export function earlierUrls(sourceUrl: string): string[] {
   return (labels.find((l) => labelPage(l.setid) === sourceUrl)?.was ?? []).map(labelPage);
+}
+// Sources of different domains that state the same facts: a question from one is compared with the others' too.
+const ALIKE: readonly (readonly string[])[] = [
+  ['https://www.ecfr.gov/current/title-21/chapter-I/part-7', 'https://www.fda.gov/drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do'],
+];
+/** The other sources that state what this one does; none for most. */
+export function alikeUrls(sourceUrl: string): string[] {
+  return ALIKE.filter((group) => group.includes(sourceUrl)).flatMap((group) => group.filter((url) => url !== sourceUrl));
 }
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
 type Cited = Pick<Rule, 'title' | 'part' | 'subpart' | 'section'>;

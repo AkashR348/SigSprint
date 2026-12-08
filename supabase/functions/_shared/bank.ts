@@ -22,11 +22,13 @@ export const domainAsks: Record<BankDomain, string> = {
     'calculations (days supply, quantity, dose, concentration, dilution, ratios, proportions, conversions); sig codes, abbreviations, Roman numerals, symbols and medical terms; equipment and supplies for giving a drug (such as diabetic supplies, spacers, oral and injectable syringes, nebulisers and vaccination supplies); what lot numbers, expiry dates and NDC numbers are for and how they are read; identifying and returning dispensable, undispensable and expired stock (credit returns, return to stock, reverse distribution)',
 };
 
-// A question the bank already holds from the same source: its stem and the text of its answer.
+// A question the bank already holds: its stem and the text of its answer.
 export type Known = { stem: string; answer: string };
 
 // The most questions one source may hold: all of them are shown to the same-fact check, so past this none is added.
 export const SOURCE_LIMIT = 200;
+// The most a domain may hold, whatever the setting: every one of them is shown to that check too.
+export const DOMAIN_LIMIT = 1000;
 
 // One stretch of a primary source, exactly as the model is shown it.
 export type Passage = {

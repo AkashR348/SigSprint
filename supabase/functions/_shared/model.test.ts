@@ -164,7 +164,7 @@ test('the same-fact check is sent the new question and each one held, with their
     `New question: ${draft.stem}\nAnswer: No refills\n\nExisting questions:\n1. ${others[0].stem}\n   Answer: It may not be refilled\n2. ${others[1].stem}\n   Answer: Six months`,
   );
   expect(sent.system).toContain('tests the same fact');
-  expect(sent.system).toContain('held once in this domain and took out, or ships in its app under any domain');
+  expect(sent.system).toContain('holds in the same exam domain, from this source or another, held once from this source and took out, or ships in its app under any domain');
 });
 
 test('a same-fact check that says no, or says neither, is read as that', async () => {

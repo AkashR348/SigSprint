@@ -1,4 +1,4 @@
-import { SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
+import { DOMAIN_LIMIT, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
 import type { DropReason } from './check.ts';
 import type { SumDropReason } from './sum.ts';
 import type { ModelSettings, UsefulVerdict } from './model.ts';
@@ -51,6 +51,8 @@ export type Store = {
   startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
   /** What one source holds, with what was retired from it in this domain, newest first, up to `SOURCE_LIMIT`. */
   questionsFrom(sourceUrl: string, domain: BankDomain): Promise<Known[]>;
+  /** What a domain holds that is not retired, from any source, newest first, up to `DOMAIN_LIMIT`. */
+  questionsIn(domain: BankDomain): Promise<Known[]>;
   /** Stores a checked question as pending. False when the bank already holds the same stem. */
   addQuestion(batchId: string, passage: Passage, question: Draft): Promise<boolean>;
   /** `failed`: the batch stopped on an error; its totals are what it reached. */
@@ -76,6 +78,17 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
     return total;
   }
 
+  async function listed(filter: string): Promise<Known[]> {
+    const rows: unknown = await (await send(`/questions?select=stem,choices,answer&${filter}`, { method: 'GET' })).json();
+    // A reply that is not the rows asked for is a failure, never "none held".
+    if (!Array.isArray(rows)) throw new Error('The bank did not list the questions held');
+    return rows.map((row: { stem?: unknown; choices?: unknown; answer?: unknown }) => {
+      const answer = Array.isArray(row.choices) && typeof row.answer === 'number' ? (row.choices[row.answer] as unknown) : undefined;
+      if (typeof row.stem !== 'string' || typeof answer !== 'string') throw new Error('The bank listed a question it cannot hold');
+      return { stem: row.stem, answer };
+    });
+  }
+
   return {
     liveCount: (domain) => count(`/questions?select=id&domain=eq.${domain}&status=neq.retired`),
     batchesSince: (since) => count(`/generation_batches?select=id&created_at=gte.${encodeURIComponent(since.toISOString())}`),
@@ -84,18 +97,10 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
       const response = await send('/generation_batches', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }, [409]);
       return response.status !== 409;
     },
-    async questionsFrom(sourceUrl, domain) {
-      // A question retired under another domain was judged for that domain, so its fact may be asked here.
-      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&or=(status.neq.retired,domain.eq.${domain})&order=created_at.desc&limit=${SOURCE_LIMIT}`;
-      const rows: unknown = await (await send(`/questions?${query}`, { method: 'GET' })).json();
-      // A reply that is not the rows asked for is a failure, never "none held".
-      if (!Array.isArray(rows)) throw new Error('The bank did not list the questions held');
-      return rows.map((row: { stem?: unknown; choices?: unknown; answer?: unknown }) => {
-        const answer = Array.isArray(row.choices) && typeof row.answer === 'number' ? (row.choices[row.answer] as unknown) : undefined;
-        if (typeof row.stem !== 'string' || typeof answer !== 'string') throw new Error('The bank listed a question it cannot hold');
-        return { stem: row.stem, answer };
-      });
-    },
+    // A question retired under another domain was judged for that domain, so its fact may be asked here.
+    questionsFrom: (sourceUrl, domain) =>
+      listed(`source_url=eq.${encodeURIComponent(sourceUrl)}&or=(status.neq.retired,domain.eq.${domain})&order=created_at.desc&limit=${SOURCE_LIMIT}`),
+    questionsIn: (domain) => listed(`domain=eq.${domain}&status=neq.retired&order=created_at.desc&limit=${DOMAIN_LIMIT}`),
     async addQuestion(batchId, passage, question) {
       const row = {
         domain: passage.domain,

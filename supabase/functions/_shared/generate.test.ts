@@ -1,4 +1,4 @@
-import { SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
+import { DOMAIN_LIMIT, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage, type Usage } from './bank.ts';
 import { parseRequest, runBatch, type Deps } from './generate.ts';
 import { defaultSettings, type ModelResult, type ModelSettings, type UsefulVerdict } from './model.ts';
 import type { BatchTotals } from './store.ts';
@@ -23,7 +23,7 @@ const draft = (stem: string, over: Partial<Draft> = {}): Draft => ({
 const usage: Usage = { inputTokens: 100, outputTokens: 10 };
 const ok = <T,>(value: T): ModelResult<T> => ({ ok: true, value, usage });
 
-function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
+function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = [], around: Known[] = []) {
   const added: { batchId: string; passage: Passage; question: Draft }[] = [];
   const finished: (BatchTotals & { status: 'done' | 'failed' })[] = [];
   const store = {
@@ -32,6 +32,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     startBatch: jest.fn(async (_id: string, _d: BankDomain, _s: ModelSettings) => true),
     // A new list each time, as a fresh read of the bank is.
     questionsFrom: jest.fn(async (_url: string, _d: BankDomain) => [...held]),
+    questionsIn: jest.fn(async (_d: BankDomain) => [...around]),
     addQuestion: jest.fn(async (batchId: string, p: Passage, question: Draft) => {
       added.push({ batchId, passage: p, question });
       return true;
@@ -89,11 +90,12 @@ test('a question the checker agrees with is stored for its batch, shuffled, and 
   expect(store.batchesSince).toHaveBeenCalledWith(new Date('2026-12-01T00:00:00Z'));
   // The usefulness check sees the stored question and its domain.
   expect((deps.useful as jest.Mock).mock.calls[0]).toEqual(['federal', added[0].question]);
-  // Nothing is held from either source, so there is nothing to compare with and no call is paid for.
+  // The bank holds nothing, so the first has nothing to compare with and pays for no call; the second is compared with the first.
   expect(store.questionsFrom).toHaveBeenCalledWith(passage(0).sourceUrl, passage(0).domain);
-  expect(deps.sameFact).not.toHaveBeenCalled();
-  // Four calls a passage: writer, usefulness, checker, support.
-  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 800, outputTokens: 80 } };
+  expect(store.questionsIn.mock.calls).toEqual([['federal']]);
+  expect(deps.sameFact).toHaveBeenCalledTimes(1);
+  // Four calls a passage: writer, usefulness, checker, support; and the one comparison.
+  const totals = { passages: 2, sourcesUnavailable: 0, drafts: 2, kept: 2, dropped: {}, usage: { inputTokens: 900, outputTokens: 90 } };
   expect(finished).toEqual([{ status: 'done', ...totals }]);
   expect(report).toEqual({ ran: true, batchId: 'batch-1', status: 'done', ...totals, unavailable: [], reworded: { tried: 0, passed: 0, kept: [] } });
 });
@@ -264,13 +266,45 @@ test('a stem already kept, or a full domain, is dropped before the comparison is
   expect(full.finished[0]).toMatchObject({ kept: 1, dropped: { overCap: 1 } });
 });
 
-test('passages from different sources are not compared with each other', async () => {
-  const sameFact = jest.fn(async () => ok(true));
-  const { deps, store, added } = setup({ sameFact });
+test('two sources that state one fact are compared within a batch, one after the other, and one question is kept', async () => {
+  const sameFact = jest.fn(async (_q: Draft, _others: readonly Known[]) => ok(true));
+  const { deps, store, added, finished } = setup({ sameFact });
   await runBatch(deps, request);
   expect(store.questionsFrom).toHaveBeenCalledTimes(2);
-  expect(sameFact).not.toHaveBeenCalled();
-  expect(added).toHaveLength(2);
+  // The first found nothing held; the second is shown the first, kept a moment before from another source.
+  expect(sameFact).toHaveBeenCalledTimes(1);
+  expect(sameFact.mock.calls[0][1]).toEqual([{ stem: added[0].question.stem, answer: 'No refills' }]);
+  expect(added).toHaveLength(1);
+  expect(finished[0]).toMatchObject({ kept: 1, dropped: { sameFact: 1 } });
+});
+
+test('a question is compared with what its domain holds from other sources, each listed once', async () => {
+  const elsewhere = { stem: 'Which schedule of drug may never be refilled?', answer: 'Schedule II' };
+  // The domain's list repeats what the source's own list gave.
+  const sameFact = jest.fn(async (_q: Draft, _others: readonly Known[]) => ok(true));
+  const { deps, store, added, finished } = setup({ sameFact }, 0, held, [elsewhere, held[0]]);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(store.questionsIn.mock.calls).toEqual([['federal']]);
+  expect(sameFact.mock.calls[0][1]).toEqual([...held, elsewhere]);
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { sameFact: 1 } });
+});
+
+test('a bank that cannot say what its domain holds fails the batch, and nothing is kept uncompared', async () => {
+  const { deps, store, added, finished } = setup();
+  store.questionsIn.mockRejectedValue(new Error('The bank answered 500'));
+  await expect(runBatch(deps, request)).rejects.toThrow('The bank answered 500');
+  expect(added).toEqual([]);
+  expect(finished).toEqual([expect.objectContaining({ status: 'failed', kept: 0 })]);
+});
+
+test('a domain whose list would be cut short takes no more, since the comparison would not be shown all of it', async () => {
+  const many = Array.from({ length: DOMAIN_LIMIT }, (_, i) => ({ stem: `Held question ${i}?`, answer: 'An answer' }));
+  const { deps, added, finished } = setup({ cap: DOMAIN_LIMIT + 10 }, 0, [], many);
+  await runBatch(deps, { ...request, passages: 1 });
+  expect(deps.sameFact).not.toHaveBeenCalled();
+  expect(added).toEqual([]);
+  expect(finished[0]).toMatchObject({ kept: 0, dropped: { overCap: 1 } });
 });
 
 test('a bank that cannot say what it holds from a source fails the batch, and nothing is kept uncompared', async () => {
@@ -629,6 +663,22 @@ test("a question from a label whose set id changed is compared with what was kep
   await runBatch(deps, one);
   expect(store.questionsFrom.mock.calls.map(([url]) => url).sort()).toEqual([before, now].sort());
   expect((deps.sameFact as jest.Mock).mock.calls[0][1]).toEqual([old]);
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ sameFact: 1 });
+});
+
+test('a question from the recall rule is compared with what the recalls page holds under another domain', async () => {
+  const rule = 'https://www.ecfr.gov/current/title-21/chapter-I/part-7';
+  const page = 'https://www.fda.gov/drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do';
+  const other: Known = { stem: 'Which class of recall is the most serious?', answer: 'Class I' };
+  const { deps, store, added, finished } = setup({
+    loadPassages: jest.fn(async () => ({ passages: [{ ...passage(0), sourceUrl: rule }], unavailable: 0, failed: [] })),
+    sameFact: jest.fn(async () => ok(true)),
+  });
+  store.questionsFrom.mockImplementation(async (url: string) => (url === page ? [other] : []));
+  await runBatch(deps, one);
+  expect(store.questionsFrom.mock.calls.map(([url]) => url).sort()).toEqual([rule, page].sort());
+  expect((deps.sameFact as jest.Mock).mock.calls[0][1]).toEqual([other]);
   expect(added).toEqual([]);
   expect(finished[0].dropped).toEqual({ sameFact: 1 });
 });

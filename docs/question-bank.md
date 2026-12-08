@@ -65,21 +65,26 @@ the function's time limit. For each passage:
 6. The checker model is then shown the answer, the quote and the explanation, and must find that
    the passage bears them out.
 7. The question is compared with those the bank holds from the same source that are not retired,
-   with those retired from it in the batch's own domain, with those this batch has kept from it, and
-   with every question that ships in the app, whatever its domain, since a test draws across domains
-   (`shipped.ts`, a copy `shipped.test.ts` holds to `starterQuestions.ts`): the checker model says
-   whether any tests the same fact, however it is worded. A stem already kept and a full domain are
-   checked first, since they cost nothing. Within one batch, questions from one source take this
-   step one at a time, so two alike cannot both pass by being compared at once. Every draft that
-   reaches this step makes the call. What this does not cover: two batches running at the same
-   moment do not see each other's questions, and the labels are shared by Medications and the
-   calculation batches, so run one batch at a time; and a fact stated by two different sources is
-   not compared. Each comparison sends every question listed, so its cost grows with the source; a
-   source that already lists 200, retired ones counted, takes no more (`sourceFull`). A retired
-   question counts in its own domain so that a fact judged not worth asking there, or asked badly,
-   is not written again in other words; one retired under another domain was judged for that domain,
-   and its fact may still be asked here. The cost is that a fact whose only question was retired for
-   a flaw of its own is not asked again in that domain from that source.
+   with those retired from it in the batch's own domain, with every question its domain holds from
+   any other source that is not retired, since two sources may state one fact, with those this batch
+   has kept, and with every question that ships in the app, whatever its domain, since a test draws
+   across domains (`shipped.ts`, a copy `shipped.test.ts` holds to `starterQuestions.ts`): the
+   checker model says whether any tests the same fact, however it is worded. Two sources of
+   different domains that state the same facts, the recall rule and the FDA's recalls page, are
+   listed as alike in `sources.ts`, and a question from one is compared with what the other holds
+   too. A stem already kept and a full domain are checked first, since they cost nothing. Within one
+   batch, questions take this step one at a time, so two alike cannot both pass by being compared at
+   once. Every draft that reaches this step makes the call, unless the bank holds nothing to compare
+   it with. What this does not cover: two batches running at the same moment do not see each other's
+   questions, so run one batch at a time; and a fact stated by two sources of different domains is
+   not compared unless they are listed as alike. Each comparison sends every question listed, so its
+   cost grows with the domain; a source that already lists 200, retired ones counted, takes no more
+   (`sourceFull`), and a domain's cap is held to 1,000 whatever `DOMAIN_CAP` says, so the list is
+   never cut short. A retired question counts in its own domain, from its own source, so that a fact
+   judged not worth asking there, or asked badly, is not written again in other words; one retired
+   under another domain was judged for that domain, and its fact may still be asked here. The cost
+   is that a fact whose only question was retired for a flaw of its own is not asked again in that
+   domain from that source.
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, the date the eCFR was current to, or the date a page states. The link is to
    the source's current page, so the version says which edition to look for if the page has
@@ -184,7 +189,7 @@ neither; their drug cards still cite the last brand label's page.
 | --- | --- |
 | Medications | 22 of the 24 labels the drug cards cite, and 35 more labels approved for the writer that have no drug card yet (`card: false` in `sources.ts`), each its brand holder's own current label: indications, contraindications, adverse reactions, interactions. |
 | Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR whole, and from its other parts only 1300.01 (definitions), 1301.11, 1301.12, 1301.75, 1301.76 and 1301.90 to 1301.93 (registration, storage, theft and loss, staff), 1308.12 to 1308.15 (schedules II to V), 1311.100 and 1311.200 (electronic prescriptions) and 1314.05, 1314.20, 1314.25, 1314.30 and 1314.35 (pseudoephedrine sales). The FDA's part 290 whole and sections 7.3, 7.40, 7.42, 7.49 and 7.50 (recalls). From other agencies, 16 CFR 1700.1, 1700.14 and 1700.15 (child-resistant packaging, CPSC) and 40 CFR 266.500, 266.505, 266.506 and 266.507 (hazardous waste drugs, EPA). The FDA's three pages on REMS and its DSCSA page for pharmacists. |
-| Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides) whole and its section 201.66 (the Drug Facts label); from OSHA, 29 CFR 1910.1030 (bloodborne pathogens). The FDA's pages on tall man lettering, MedWatch, serious adverse events, medication errors, product problems, drug recalls and the Drug Facts label. The CDC's pages on hand hygiene, VAERS, safe injection practices, blood glucose monitoring and insulin, giving a vaccine (during and after), the Pink Book's chapters 5 and 6 (vaccine storage and administration) and its table of standard precautions; and from NIOSH, on the CDC's site, bloodborne disease, antineoplastic agents and the two drug sections of its chemical hazards page. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
+| Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides) whole and its section 201.66 (the Drug Facts label), under that section's own link; from OSHA, 29 CFR 1910.1030 (bloodborne pathogens). The FDA's pages on tall man lettering, MedWatch, serious adverse events, medication errors, product problems, drug recalls and the Drug Facts label. The CDC's pages on hand hygiene, VAERS, safe injection practices, blood glucose monitoring and insulin, giving a vaccine (during and after), the Pink Book's chapters 5 and 6 (vaccine storage and administration) and Table 4 of its isolation precautions guideline (standard precautions); and from NIOSH, on the CDC's site, bloodborne disease, antineoplastic agents and the two drug sections of its chemical hazards page. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
 | Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns), 201.2, 201.17, 201.18 and 201.25 (the NDC, expiry date and lot number on a label, the bar code), and part 206 whole (imprints). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
 
 Some of these sections are long lists a technician needs little of: the schedules name chemicals no
@@ -197,17 +202,25 @@ and what students are taught differ. Code drops any draft that names marijuana o
 30-day pseudoephedrine limit: part 1314's is for mail order and mobile vendors, and the monthly
 limit taught for a pharmacy counter is in the statute, which the bank does not read; only reading
 the lot guards that one. Federal Requirements does not read the FDA's recall pages, since they state
-what 21 CFR 7 does. Patient Safety reads one of them, and a question from it is compared only with
-those held from that page and those the app ships, so a repeat of a Federal question on recall
-classes is caught only by the person who reads the lot.
+what 21 CFR 7 does. Patient Safety reads one of them, so that page and the rule are listed as alike
+and a question from either is compared with what the other holds.
 
 Patient Safety's pages were written for nurses and vaccinators as much as for a pharmacy, and its
 two added rules hold much a technician never needs: 201.66 sets type sizes, and 1910.1030 covers
-research laboratories. The writer is told to ask neither a label's layout nor how an injection is
-given, and nothing about a laboratory or an operating room; the usefulness check drops the rest as
-`trivia` or `offDomain`. Part 1910 is far too large to fetch whole, so its one section is asked for
-alone (`section` in `sources.ts`) and its link is to that section. A page that is mostly about
-something else is read only under the headings listed for it (`only`), as a part is.
+research laboratories. The writer is told to ask neither a label's layout nor where and at what
+angle an injection is given, and nothing about a laboratory or an operating room; the usefulness
+check drops the rest as `trivia` or `offDomain`. Storage temperatures are Medications in the
+outline, so the vaccine storage chapter is read only for error prevention, such as look-alike
+vaccines on separate shelves; an `offDomain` drop from it is expected, not a fault. A rule may name
+one `section` in `sources.ts`, which is then asked for alone and linked to. Part 1910 is far too
+large to fetch whole; 201.66 is read that way so that its questions are held and counted apart from
+Order Entry's, which cite part 201's link. The eCFR settles a title 29 section's address without its
+subpart, and the link is that address; title 21's short link is sent on by the eCFR to the full one.
+A page that is mostly about something else is read only under the headings listed for it (`only`),
+as a part is: the two drug sections of NIOSH's chemical hazards page, and from the vaccine pages the
+sections on preparing, checking, labelling and discarding a dose, on errors and on reactions, not
+those on routes, sites, needle charts, storage equipment or temperatures. A heading the page no
+longer has gives nothing, and a page left with none is counted as unavailable.
 
 An FDA or CDC page is read as HTML (`webSections`): the one element marked as the main content,
 without scripts, navigation, date boxes, share links, reference lists, footnote marks and text

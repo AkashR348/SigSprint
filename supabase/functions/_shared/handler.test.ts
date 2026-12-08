@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 
+import { DOMAIN_LIMIT } from './bank.ts';
 import { handle, type Env } from './handler.ts';
 import type { ModelClient } from './model.ts';
 import { shipped } from './shipped.ts';
@@ -187,4 +188,13 @@ test('a request for sums writes from a dosing section, solves without the choice
   expect(stored).toEqual([expect.objectContaining({ domain: 'orderEntry', stem: draft.stem, quote: draft.quote })]);
   expect(stored[0]).not.toHaveProperty('sum');
   expect(stored[0]).not.toHaveProperty('status');
+});
+
+test('a cap set past what the same-fact check is shown is held to that, so a domain holding as many takes no more', async () => {
+  const fetcher = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('[]', { headers: { 'Content-Range': `0-0/${DOMAIN_LIMIT}` } }));
+  const { status, body } = await read(await handle(post({ domain: 'safety' }), env({ DOMAIN_CAP: String(DOMAIN_LIMIT * 5) }), { fetcher }));
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ ran: false, why: 'cap', live: DOMAIN_LIMIT });
+  // No batch was started: every request was a read.
+  expect(fetcher.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
 });
