@@ -74,6 +74,8 @@ type Rule = {
   subpart?: string;
   name: string;
   chapter: 'I' | 'II';
+  // Named in the link where the eCFR's own address for the part names it.
+  subchapter?: string;
   agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA';
   domain: BankDomain;
   // The only sections read from a part that is mostly about something else.
@@ -127,6 +129,7 @@ export const rules: readonly Rule[] = [
     part: '1700',
     name: 'Poison Prevention Packaging',
     chapter: 'II',
+    subchapter: 'E',
     agency: 'CPSC',
     domain: 'federal',
     only: ['1700.1', '1700.14', '1700.15'],
@@ -137,6 +140,7 @@ export const rules: readonly Rule[] = [
     subpart: 'P',
     name: 'Hazardous Waste Pharmaceuticals',
     chapter: 'I',
+    subchapter: 'I',
     agency: 'EPA',
     domain: 'federal',
     only: ['266.500', '266.505', '266.506', '266.507'],
@@ -253,8 +257,9 @@ export function earlierUrls(sourceUrl: string): string[] {
 }
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
 type Cited = Pick<Rule, 'title' | 'part' | 'subpart'>;
-export const rulePage = (rule: Cited & Pick<Rule, 'chapter'>) =>
-  `https://www.ecfr.gov/current/title-${rule.title ?? 21}/chapter-${rule.chapter}/part-${rule.part}${rule.subpart === undefined ? '' : `/subpart-${rule.subpart}`}`;
+const step = (name: string, value?: string) => (value === undefined ? '' : `/${name}-${value}`);
+export const rulePage = (rule: Cited & Pick<Rule, 'chapter' | 'subchapter'>) =>
+  `https://www.ecfr.gov/current/title-${rule.title ?? 21}/chapter-${rule.chapter}${step('subchapter', rule.subchapter)}/part-${rule.part}${step('subpart', rule.subpart)}`;
 export const ruleXml = (date: string, rule: Cited) =>
   `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-${rule.title ?? 21}.xml?part=${rule.part}${rule.subpart === undefined ? '' : `&subpart=${rule.subpart}`}`;
 export const ruleTitle = (rule: Cited & Pick<Rule, 'name' | 'agency'>) =>

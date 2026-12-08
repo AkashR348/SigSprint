@@ -345,8 +345,11 @@ test('each domain is written from the sources approved for it', () => {
 test('a rule’s link names its own chapter, and a part read in part names only its own sections', () => {
   expect(rulePage({ part: '1306', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-21/chapter-II/part-1306');
   expect(rulePage({ part: '207', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-21/chapter-I/part-207');
-  expect(rulePage({ title: 16, part: '1700', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-16/chapter-II/part-1700');
-  expect(rulePage({ title: 40, part: '266', subpart: 'P', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-40/chapter-I/part-266/subpart-P');
+  // Titles 16 and 40 are linked as the eCFR itself addresses them, subchapter and all.
+  const linkOf = (agency: string) => rulePage(rules.find((r) => r.agency === agency)!);
+  expect(linkOf('CPSC')).toBe('https://www.ecfr.gov/current/title-16/chapter-II/subchapter-E/part-1700');
+  expect(linkOf('EPA')).toBe('https://www.ecfr.gov/current/title-40/chapter-I/subchapter-I/part-266/subpart-P');
+  expect(rules.filter((r) => r.subchapter !== undefined).map((r) => r.agency)).toEqual(['CPSC', 'EPA']);
   expect(ruleXml('2026-11-27', { part: '1306' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-27/title-21.xml?part=1306');
   expect(ruleXml('2026-11-25', { title: 40, part: '266', subpart: 'P' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-25/title-40.xml?part=266&subpart=P');
   for (const rule of rules) {
@@ -502,7 +505,7 @@ test('a federal passage is its own part\u2019s text, at the date the eCFR gives 
     if (rule.only !== undefined) expect(rule.only.map((code) => `\u00a7 ${code} Allowed.`)).toContain(p?.heading);
   }
   // Titles 16 and 40 are read at their own dates, and a subpart is asked for by its letter.
-  expect(rulePage(federal.find((r) => r.title === 40)!)).toBe('https://www.ecfr.gov/current/title-40/chapter-I/part-266/subpart-P');
+  expect(rulePage(federal.find((r) => r.title === 40)!)).toBe('https://www.ecfr.gov/current/title-40/chapter-I/subchapter-I/part-266/subpart-P');
   const asked = fetcher.mock.calls.map((c) => String(c[0]));
   expect(asked.filter((url) => url === TITLES_URL)).toHaveLength(1);
   expect(asked.sort()).toEqual([TITLES_URL, ...federal.map((r) => ruleXml(ruleDate(r), r)), ...federalPages.map((p) => p.url)].sort());

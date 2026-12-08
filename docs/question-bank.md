@@ -65,19 +65,21 @@ the function's time limit. For each passage:
 6. The checker model is then shown the answer, the quote and the explanation, and must find that
    the passage bears them out.
 7. The question is compared with those the bank holds from the same source that are not retired,
-   with those retired from it in the batch's own domain, and with those this batch has kept from it:
-   the checker model says whether any tests the same fact, however it is worded. A stem already kept
-   and a full domain are checked first, since they cost nothing. Within one batch, questions from
-   one source take this step one at a time, so two alike cannot both pass by being compared at once.
-   With nothing held, there is no call. What this does not cover: two batches running at the same
-   moment do not see each other's questions, and the labels are shared by Medications and the
-   calculation batches, so run one batch at a time; and a fact stated by two different sources is
-   not compared. Each comparison sends every question listed, so its cost grows with the source; a
-   source that already lists 200, retired ones counted, takes no more (`sourceFull`). A retired
-   question counts in its own domain so that a fact judged not worth asking there, or asked badly,
-   is not written again in other words; one retired under another domain was judged for that domain,
-   and its fact may still be asked here. The cost is that a fact whose only question was retired for
-   a flaw of its own is not asked again in that domain from that source.
+   with those retired from it in the batch's own domain, with those this batch has kept from it, and
+   with those that ship in the app for its domain (`shipped.ts`, a copy `shipped.test.ts` holds to
+   `starterQuestions.ts`): the checker model says whether any tests the same fact, however it is
+   worded. A stem already kept and a full domain are checked first, since they cost nothing. Within
+   one batch, questions from one source take this step one at a time, so two alike cannot both pass
+   by being compared at once. With nothing to compare, there is no call. What this does not cover:
+   two batches running at the same moment do not see each other's questions, and the labels are
+   shared by Medications and the calculation batches, so run one batch at a time; and a fact stated
+   by two different sources is not compared. Each comparison sends every question listed, so its
+   cost grows with the source; a source that already lists 200, retired ones counted, takes no more
+   (`sourceFull`). A retired question counts in its own domain so that a fact judged not worth
+   asking there, or asked badly, is not written again in other words; one retired under another
+   domain was judged for that domain, and its fact may still be asked here. The cost is that a fact
+   whose only question was retired for a flaw of its own is not asked again in that domain from that
+   source.
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, the date the eCFR was current to, or the date a page states. The link is to
    the source's current page, so the version says which edition to look for if the page has

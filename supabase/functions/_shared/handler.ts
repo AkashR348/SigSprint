@@ -1,6 +1,7 @@
 import { hasKey } from './auth.ts';
 import { parseRequest, runBatch } from './generate.ts';
 import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, rewordChoices, solveFromSource, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
+import { shipped } from './shipped.ts';
 import { loadPassages } from './sources.ts';
 import { supabaseStore } from './store.ts';
 
@@ -65,6 +66,7 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
         supports: (passage, question) => supportsAnswer(client, settings, passage, question),
         useful: (domain, question) => judgeUseful(client, settings, domain, question),
         sameFact: (question, others) => asksSameFact(client, settings, question, others),
+        shipped: (domain) => shipped[domain],
         random: Math.random,
         newId: () => crypto.randomUUID(),
         now: () => new Date(),

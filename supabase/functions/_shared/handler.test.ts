@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 
 import { handle, type Env } from './handler.ts';
 import type { ModelClient } from './model.ts';
+import { shipped } from './shipped.ts';
 import { labels, labelXml } from './sources.ts';
 
 const key = 'k'.repeat(40);
@@ -93,7 +94,9 @@ test('a good request runs a batch with the settings given and answers with its r
         const user = String(params.messages[0].content);
         const lettered = /^([A-D])\. 10 mg once daily$/m.exec(user)?.[1];
         const judged = String(params.system).includes('belongs in a question bank');
-        const answer = user.includes('Write up to') ? { questions: [draft] } : judged ? { verdict: 'useful' } : lettered !== undefined ? { verdict: lettered } : { supported: 'yes' };
+        const compared = String(params.system).includes('tests the same fact');
+        const checked = judged ? { verdict: 'useful' } : compared ? { same: 'no' } : lettered !== undefined ? { verdict: lettered } : { supported: 'yes' };
+        const answer = user.includes('Write up to') ? { questions: [draft] } : checked;
         return { content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 50, output_tokens: 5 } };
       }),
     },
@@ -113,10 +116,13 @@ test('a good request runs a batch with the settings given and answers with its r
   );
 
   expect(status).toBe(200);
-  expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, usage: { inputTokens: 200, outputTokens: 20 } });
+  expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, usage: { inputTokens: 250, outputTokens: 25 } });
   expect(made).toHaveBeenCalledWith({ provider: 'anthropic', writerModel: 'writer-x', checkerModel: 'claude-haiku-5-5', effort: 'low' }, 'api-key');
-  // Writer, usefulness, blind check, support. The bank holds nothing from this label, so nothing is compared.
-  expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
+  // Writer, usefulness, blind check, support, same fact: the bank holds nothing from this label, but the app ships questions.
+  expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
+  const compared = String(asked[4].messages[0].content);
+  for (const q of shipped.medications) expect(compared).toContain(`${q.stem}\n   Answer: ${q.answer}`);
+  expect(compared).not.toContain(shipped.federal[0].stem);
   expect(fetcher.mock.calls.some(([input]) => String(input).includes('/questions?select=stem,choices,answer&source_url=eq.'))).toBe(true);
   expect(stored).toEqual([expect.objectContaining({ domain: 'medications', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
   expect(stored[0]).not.toHaveProperty('status');
@@ -151,7 +157,9 @@ test('a request for sums writes from a dosing section, solves without the choice
             ? { verdict: 'useful' }
             : system.includes('without its answer choices')
               ? { solvable: 'yes', value: 100 }
-              : { supported: 'yes' };
+              : system.includes('tests the same fact')
+                ? { same: 'no' }
+                : { supported: 'yes' };
         return { content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 50, output_tokens: 5 } };
       }),
     },
@@ -169,8 +177,9 @@ test('a request for sums writes from a dosing section, solves without the choice
 
   expect(status).toBe(200);
   expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, dropped: {} });
-  // Writer, usefulness, solver, support.
-  expect(asked).toHaveLength(4);
+  // Writer, usefulness, solver, support, same fact against the app's Order Entry questions.
+  expect(asked).toHaveLength(5);
+  expect(String(asked[4].messages[0].content)).toContain(shipped.orderEntry[0].stem);
   expect(String(asked[0].messages[0].content)).toContain('every 8 hours');
   expect(String(asked[0].messages[0].content)).not.toContain('Bottles of 100');
   const solver = String(asked[2].messages[0].content);
