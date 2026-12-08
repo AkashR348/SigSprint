@@ -30,7 +30,9 @@ const WHOLE_ONLY = [
 const HALVED = ['tablet', 'tab'];
 // What a label says where a tablet may be halved; "not scored" and "unscored" say the opposite.
 const NOT_SCORED = /\b(?:not|non|un)[- ]?scored\b/gi;
-const MAY_HALVE = /\bscored\b|\bhalf\b|\bhalves\b|\u00bd/i;
+// "Half" counts only beside a tablet: "half-life" and "reduce the dose by half" say nothing of splitting one.
+const MAY_HALVE =
+  /\bscored\b|\u00bd|\b(?:one[- ])?half(?: of)? (?:an? |one |the )?(?:[\w.-]+ ){0,3}tab(?:let)?s?\b|\btab(?:let)?s? (?:may|can|should) be (?:split|broken|divided|halved)\b|\binto halves\b|\bhalf[- ]tab(?:let)?s?\b/i;
 
 export type Figure = { value: number; unit: string };
 

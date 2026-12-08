@@ -601,7 +601,7 @@ test("a calculation's choices are amounts and are never reworded", async () => {
 
 test('the bank is asked for what a source holds under the batch\'s own domain', async () => {
   const { deps, store } = setup();
-  await runBatch(deps, { domain: 'safety', passages: 1, perPassage: 1 });
+  await runBatch(deps, { domain: passage(0).domain, passages: 1, perPassage: 1 });
   for (const [, domain] of store.questionsFrom.mock.calls) expect(domain).toBe(passage(0).domain);
   expect(store.questionsFrom).toHaveBeenCalled();
 });

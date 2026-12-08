@@ -206,8 +206,21 @@ test('part of a tablet is the answer only where the passage says a tablet may be
     choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
   });
   expect(checkSum(halves)).toBe('sumChoices');
-  for (const text of ['The tablets are not scored.', 'Unscored, film-coated tablets.', 'Swallow whole; non-scored.']) expect(checkSum(halves, text)).toBe('sumChoices');
-  for (const text of ['Functionally scored tablets.', 'Give one half of a 25 mg tablet.', 'Tablets may be split into halves.']) expect(checkSum(halves, text)).toBeNull();
+  for (const text of [
+    'The tablets are not scored.',
+    'Unscored, film-coated tablets.',
+    'Swallow whole; non-scored.',
+    'Elimination half-life is 2.5 hours.',
+    'In hepatic impairment, reduce the dose by half.',
+  ]) expect(checkSum(halves, text)).toBe('sumChoices');
+  for (const text of [
+    'Functionally scored tablets.',
+    'Give one half of a 25 mg tablet.',
+    'Tablets may be split.',
+    'The tablet can be divided into halves.',
+    'Take one-half tablet at bedtime.',
+    'Start with \u00bd tablet daily.',
+  ]) expect(checkSum(halves, text)).toBeNull();
   // A whole answer needs no such words, and a wrong choice of half a tablet is a fair slip.
   const whole = { ...halves, stem: 'A drug is given as 50 mg once daily from 25 mg tablets. How many tablets is each dose?', sum: '50 / 25', explanation: '50 mg is 2 tablets.', quote: 'the usual dose is 50 mg once daily', choices: ['2 tablets', '0.5 tablet', '1 tablet', '4 tablets'] };
   expect(checkSum(whole)).toBeNull();

@@ -144,13 +144,13 @@ differences:
   or leave the question out, the solver to answer that it cannot work a question whose sum differs
   from it (`solverUnclear`), and the support check to say no (`unsupported`). Code cannot read a
   table, so only those three model calls and the person who reads the lot guard this.
-- A tablet is split only where the label says it is scored or says to give half a tablet, and
-  never where a strength the passage gives makes up the dose whole. The writer and the support
-  check are told so, and code drops an answer of part of a tablet where the passage has no word of
-  scoring or halving. Code cannot see a whole count made up of half-tablet doses, and the passage
-  is one stretch of the dosing section, which seldom says whether a tablet is scored or lists
-  every strength, so the person who reads the lot checks a split or an odd strength against the
-  label's How Supplied section.
+- A tablet is split only where the label says it is scored or says to give half a tablet, and never
+  where a strength the passage gives makes up the dose whole. The writer and the support check are
+  told so, and code drops an answer of part of a tablet where the passage has no word of scoring or
+  of halving a tablet. Code cannot see a whole count made up of half-tablet doses, and the passage
+  is one stretch of the dosing section, which seldom says whether a tablet is scored or lists every
+  strength, so the person who reads the lot checks a split or an odd strength against the label's
+  How Supplied section.
 
 The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
 for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the
