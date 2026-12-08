@@ -539,7 +539,7 @@ test('each Federal rule and page is as likely as any other, so its few pages are
     drawn.push((await loadPassages('federal', 1, fetcher, () => (i + 0.5) / federal.length)).passages[0].sourceUrl);
   }
   expect([...drawn].sort()).toEqual(federal.map((d) => d.sourceUrl).sort());
-  expect(drawn.filter((url) => url.includes('www.fda.gov'))).toHaveLength(federalPages.length);
+  expect(drawn.filter((url) => new URL(url).host === 'www.fda.gov')).toHaveLength(federalPages.length);
   expect(federalPages.length / federal.length).toBeLessThan(0.3);
 });
 
