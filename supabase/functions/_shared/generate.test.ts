@@ -682,3 +682,21 @@ test('a question from the recall rule is compared with what the recalls page hol
   expect(added).toEqual([]);
   expect(finished[0].dropped).toEqual({ sameFact: 1 });
 });
+
+test('a source is full by its own questions alone, and a domain only when its own list was cut short', async () => {
+  const rule = 'https://www.ecfr.gov/current/title-21/chapter-I/part-7';
+  const page = 'https://www.fda.gov/drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do';
+  const listOf = (count: number, from: string) => Array.from({ length: count }, (_, i) => ({ stem: `Held question ${i} from ${from}?`, answer: 'An answer' }));
+  // The page of the other domain holds the limit, the rule's own list is one short of it, and the domain's one short of its own.
+  const { deps, store, added, finished } = setup(
+    { cap: DOMAIN_LIMIT, loadPassages: jest.fn(async () => ({ passages: [{ ...passage(0), sourceUrl: rule }], unavailable: 0, failed: [] })) },
+    0,
+    [],
+    listOf(DOMAIN_LIMIT - 1, 'the domain'),
+  );
+  store.questionsFrom.mockImplementation(async (url: string) => listOf(url === page ? SOURCE_LIMIT : SOURCE_LIMIT - 1, url));
+  await runBatch(deps, one);
+  expect((deps.sameFact as jest.Mock).mock.calls[0][1]).toHaveLength(SOURCE_LIMIT - 1 + SOURCE_LIMIT + DOMAIN_LIMIT - 1);
+  expect(added).toHaveLength(1);
+  expect(finished[0]).toMatchObject({ kept: 1, dropped: {} });
+});
