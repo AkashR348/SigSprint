@@ -65,6 +65,8 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.system).toContain('a DEA drug code number');
   expect(sent.system).toContain('nothing at all about marijuana or cannabis');
   expect(sent.system).toContain('a 30-day or monthly sales limit for pseudoephedrine');
+  expect(sent.system).toContain('the type size, typeface, spacing or layout a rule sets for a label');
+  expect(sent.system).toContain('how an injection is given');
   expect(sent.system).toContain('unless the quote itself names both');
   expect(sent.system).toContain('if the answer can be picked without knowing the fact');
   // What the exam asks, and what it never does.
@@ -162,7 +164,7 @@ test('the same-fact check is sent the new question and each one held, with their
     `New question: ${draft.stem}\nAnswer: No refills\n\nExisting questions:\n1. ${others[0].stem}\n   Answer: It may not be refilled\n2. ${others[1].stem}\n   Answer: Six months`,
   );
   expect(sent.system).toContain('tests the same fact');
-  expect(sent.system).toContain('held once in this domain and took out, or ships in its app under any domain');
+  expect(sent.system).toContain('holds in the same exam domain, from this source or another, held once from this source and took out, or ships in its app under any domain');
 });
 
 test('a same-fact check that says no, or says neither, is read as that', async () => {

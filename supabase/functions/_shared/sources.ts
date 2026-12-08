@@ -68,22 +68,26 @@ export const labels: readonly { brand: string; setid: string; was?: readonly str
 
 type Rule = {
   // The title of the CFR the part is in; 21 where none is given.
-  title?: 16 | 40;
+  title?: 16 | 29 | 40;
   part: string;
   // The one subpart read from a part whose other subparts are about something else.
   subpart?: string;
+  // The one section read, asked for alone and linked to: its part is too large to fetch whole, or
+  // is another domain's source under its own link.
+  section?: string;
   name: string;
-  chapter: 'I' | 'II';
-  // In the link for titles 16 and 40 only: title 21's links stay short, since stored questions cite them.
+  chapter: 'I' | 'II' | 'XVII';
+  // In the link for titles 16, 29 and 40 only: title 21's links stay short, since stored questions cite them.
+  subtitle?: string;
   subchapter?: string;
-  agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA';
+  agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA' | 'OSHA';
   domain: BankDomain;
   // The only sections read from a part that is mostly about something else.
   only?: readonly string[];
 };
 
 // Title 21: the DEA's rules are chapter II, the FDA's chapter I. The CPSC's are title 16, chapter II;
-// the EPA's title 40, chapter I.
+// the EPA's title 40, chapter I; OSHA's title 29, subtitle B, chapter XVII.
 export const rules: readonly Rule[] = [
   { part: '1304', name: 'Records and Reports of Registrants', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1305', name: 'Orders for Schedule I and II Controlled Substances', chapter: 'II', agency: 'DEA', domain: 'federal' },
@@ -146,6 +150,25 @@ export const rules: readonly Rule[] = [
     only: ['266.500', '266.505', '266.506', '266.507'],
   },
   { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
+  // Asked for alone so that it has a link of its own: Order Entry's questions cite part 201's.
+  {
+    part: '201',
+    section: '201.66',
+    name: 'Format and Content Requirements for Over-the-Counter (OTC) Drug Product Labeling',
+    chapter: 'I',
+    agency: 'FDA',
+    domain: 'safety',
+  },
+  {
+    title: 29,
+    part: '1910',
+    section: '1910.1030',
+    name: 'Bloodborne Pathogens',
+    chapter: 'XVII',
+    subtitle: 'B',
+    agency: 'OSHA',
+    domain: 'safety',
+  },
   {
     part: '207',
     name: 'Drug Listing and the National Drug Code',
@@ -178,7 +201,15 @@ export const labelSections: Partial<Record<BankDomain, readonly string[]>> = {
 // A calculation question is written from a label's doses alone: Dosage and Administration.
 export const SUM_SECTIONS: readonly string[] = ['34068-7'];
 
-type Page = { url: string; name: string; site: 'FDA' | 'CDC'; domain: BankDomain };
+type Page = {
+  url: string;
+  name: string;
+  // NIOSH is part of the CDC, on its site.
+  site: 'FDA' | 'CDC';
+  domain: BankDomain;
+  // The only headings read from a page that is mostly about something else.
+  only?: readonly string[];
+};
 
 // Government pages read as HTML, for what no label or rule states.
 export const pages: readonly Page[] = [
@@ -242,6 +273,115 @@ export const pages: readonly Page[] = [
     site: 'FDA',
     domain: 'federal',
   },
+  {
+    url: 'https://www.cdc.gov/injection-safety/hcp/clinical-safety/index.html',
+    name: 'Preventing Unsafe Injection Practices',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/vaccines/hcp/administration/during.html',
+    name: 'Vaccine Administration: During Vaccination',
+    site: 'CDC',
+    domain: 'safety',
+    // The rest is routes, sites and needle charts.
+    only: [
+      'Vaccine Preparation',
+      'Single-dose Vial (SDV)',
+      'Manufacturer-Filled Syringe (MFS)',
+      'Multidose Vial (MDV)',
+      'Filling Syringes',
+      'Remember to label each syringe with:',
+    ],
+  },
+  {
+    url: 'https://www.cdc.gov/vaccines/hcp/administration/after.html',
+    name: 'Vaccine Administration: After Giving Vaccine',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/safety/reporting-serious-problems-fda/product-problems',
+    name: 'Product Problems',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do',
+    name: 'Understanding Drug Recalls: What to Know and What to Do',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/understanding-over-counter-medicines/over-counter-drug-facts-label',
+    name: 'The Over-the-Counter Drug Facts Label',
+    site: 'FDA',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-5-vaccine-storage-and-handling.html',
+    name: 'Chapter 5: Vaccine Storage and Handling',
+    site: 'CDC',
+    domain: 'safety',
+    // The rest is equipment and temperatures, which the outline puts under Medications.
+    only: [
+      'Storing Vaccine',
+      'Temperature Excursions (Out-of-Range Temperatures)',
+      'Vaccine and Equipment Disposal',
+      'Predrawing Vaccines',
+    ],
+  },
+  {
+    url: 'https://www.cdc.gov/pinkbook/hcp/table-of-contents/chapter-6-vaccine-administration.html',
+    name: 'Chapter 6: Vaccine Administration',
+    site: 'CDC',
+    domain: 'safety',
+    // The rest is assessment, injection technique and references.
+    only: [
+      'Infection Control',
+      'Choose the Correct Vaccine',
+      'Check the Expiration Date of the Vaccine or Diluent',
+      'Reconstitute Lyophilized Vaccine',
+      'Choose the Correct Supplies to Administer Vaccines by Injection',
+      'Filling Syringes',
+      'Vaccine and Supply Disposal',
+      'Managing Acute Reactions after Vaccination',
+      'Reporting an Adverse Event',
+      'Vaccine Administration Errors',
+    ],
+  },
+  {
+    url: 'https://www.cdc.gov/injection-safety/hcp/infection-control/index.html',
+    name: 'Considerations for Blood Glucose Monitoring and Insulin Administration',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/niosh/healthcare/risk-factors/bloodborne-infectious-diseases.html',
+    name: 'Bloodborne Infectious Disease Risk Factors',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/infection-control/hcp/isolation-precautions/appendix-a-table-4.html',
+    name: 'Appendix A: Table 4. Recommendations for Application of Standard Precautions for the Care of All Patients in All Healthcare Settings',
+    site: 'CDC',
+    domain: 'safety',
+  },
+  {
+    url: 'https://www.cdc.gov/niosh/healthcare/risk-factors/chemical-hazards.html',
+    name: 'Chemical Hazards Risk Factors',
+    site: 'CDC',
+    domain: 'safety',
+    // The rest is operating rooms and sterilising.
+    only: ['Aerosolized medications', 'Antineoplastic drugs'],
+  },
+  {
+    url: 'https://www.cdc.gov/niosh/healthcare/hazardous-drugs/antineoplastic-agents.html',
+    name: 'Antineoplastic Agents',
+    site: 'CDC',
+    domain: 'safety',
+  },
 ];
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
@@ -255,15 +395,24 @@ export const labelPage = (setid: string) => `https://dailymed.nlm.nih.gov/dailym
 export function earlierUrls(sourceUrl: string): string[] {
   return (labels.find((l) => labelPage(l.setid) === sourceUrl)?.was ?? []).map(labelPage);
 }
+// Sources of different domains that state the same facts: a question from one is compared with the others' too.
+const ALIKE: readonly (readonly string[])[] = [
+  ['https://www.ecfr.gov/current/title-21/chapter-I/part-7', 'https://www.fda.gov/drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do'],
+];
+/** The other sources that state what this one does; none for most. */
+export function alikeUrls(sourceUrl: string): string[] {
+  return ALIKE.filter((group) => group.includes(sourceUrl)).flatMap((group) => group.filter((url) => url !== sourceUrl));
+}
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
-type Cited = Pick<Rule, 'title' | 'part' | 'subpart'>;
+type Cited = Pick<Rule, 'title' | 'part' | 'subpart' | 'section'>;
 const step = (name: string, value?: string) => (value === undefined ? '' : `/${name}-${value}`);
-export const rulePage = (rule: Cited & Pick<Rule, 'chapter' | 'subchapter'>) =>
-  `https://www.ecfr.gov/current/title-${rule.title ?? 21}/chapter-${rule.chapter}${step('subchapter', rule.subchapter)}/part-${rule.part}${step('subpart', rule.subpart)}`;
+export const rulePage = (rule: Cited & Pick<Rule, 'chapter' | 'subtitle' | 'subchapter'>) =>
+  `https://www.ecfr.gov/current/title-${rule.title ?? 21}${step('subtitle', rule.subtitle)}/chapter-${rule.chapter}${step('subchapter', rule.subchapter)}/part-${rule.part}${step('subpart', rule.subpart)}${step('section', rule.section)}`;
+const asked = (name: string, value?: string) => (value === undefined ? '' : `&${name}=${value}`);
 export const ruleXml = (date: string, rule: Cited) =>
-  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-${rule.title ?? 21}.xml?part=${rule.part}${rule.subpart === undefined ? '' : `&subpart=${rule.subpart}`}`;
+  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-${rule.title ?? 21}.xml?part=${rule.part}${asked('subpart', rule.subpart)}${asked('section', rule.section)}`;
 export const ruleTitle = (rule: Cited & Pick<Rule, 'name' | 'agency'>) =>
-  `${rule.title ?? 21} CFR Part ${rule.part}${rule.subpart === undefined ? '' : ` Subpart ${rule.subpart}`}, ${rule.name} (${rule.agency})`;
+  `${rule.title ?? 21} CFR ${rule.section ?? `Part ${rule.part}${rule.subpart === undefined ? '' : ` Subpart ${rule.subpart}`}`}, ${rule.name} (${rule.agency})`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
 // Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
@@ -532,7 +681,8 @@ export function docsFor(domain: BankDomain, sums = false): Doc[] {
       load: async (get) => {
         const date = await latestRuleDate(get, rule.title ?? 21);
         const sections = ecfrSections(await get(ruleXml(date, rule)));
-        return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
+        const wanted = rule.only ?? (rule.section === undefined ? undefined : [rule.section]);
+        return { version: `eCFR as of ${date}`, sections: sections.filter((s) => wanted?.includes(s.code) ?? true) };
       },
     }));
   const codes = sums ? SUM_SECTIONS : (labelSections[domain] ?? []);
@@ -551,7 +701,10 @@ export function docsFor(domain: BankDomain, sums = false): Doc[] {
       kind: 'page',
       sourceTitle: `${page.name} (${page.site})`,
       sourceUrl: page.url,
-      load: async (get) => webSections(await get(page.url, true), page.site),
+      load: async (get) => {
+        const { version, sections } = webSections(await get(page.url, true), page.site);
+        return { version, sections: sections.filter((s) => page.only?.includes(s.heading) ?? true) };
+      },
     }));
   return sums ? fromLabels : [...fromLabels, ...fromRules, ...fromPages];
 }

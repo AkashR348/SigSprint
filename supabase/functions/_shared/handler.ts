@@ -1,4 +1,5 @@
 import { hasKey } from './auth.ts';
+import { DOMAIN_LIMIT } from './bank.ts';
 import { parseRequest, runBatch } from './generate.ts';
 import { answerFromSource, asksSameFact, clientFor, defaultSettings, efforts, judgeUseful, rewordChoices, solveFromSource, supportsAnswer, writeQuestions, type ModelClient, type ModelSettings } from './model.ts';
 import { shipped } from './shipped.ts';
@@ -35,7 +36,8 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
   const url = env('SUPABASE_URL');
   const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
   const apiKey = env('ANTHROPIC_API_KEY');
-  const cap = atLeastOne(env('DOMAIN_CAP'), DEFAULT_CAP);
+  const asked = atLeastOne(env('DOMAIN_CAP'), DEFAULT_CAP);
+  const cap = asked === null ? null : Math.min(asked, DOMAIN_LIMIT);
   const dailyBatches = atLeastOne(env('DAILY_BATCHES'), DEFAULT_DAILY_BATCHES);
   const seconds = atLeastOne(env('BATCH_SECONDS'), DEFAULT_BATCH_SECONDS);
   const effort = efforts.find((e) => e === (env('MODEL_EFFORT') ?? defaultSettings.effort));

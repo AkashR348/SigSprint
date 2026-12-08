@@ -1,4 +1,4 @@
-import { SOURCE_LIMIT, type Passage } from './bank.ts';
+import { DOMAIN_LIMIT, SOURCE_LIMIT, type Passage } from './bank.ts';
 import { defaultSettings } from './model.ts';
 import { supabaseStore } from './store.ts';
 
@@ -61,6 +61,17 @@ test('the questions held from a source are asked for by its address, newest firs
     `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&or=(status.neq.retired,domain.eq.federal)&order=created_at.desc&limit=${SOURCE_LIMIT}`,
   );
   expect(headers.apikey).toBe('service-key');
+});
+
+test('the questions a domain holds are asked for from any source, newest first, without the retired', async () => {
+  const rows = [{ stem: question.stem, choices: question.choices, answer: 1 }];
+  const { store, fetcher } = answering(() => new Response(JSON.stringify(rows)));
+  expect(await store.questionsIn('safety')).toEqual([{ stem: question.stem, answer: 'No refills' }]);
+  expect(sent(fetcher)).toMatchObject({
+    method: 'GET',
+    url: `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&domain=eq.safety&status=neq.retired&order=created_at.desc&limit=${DOMAIN_LIMIT}`,
+  });
+  await expect(answering(() => new Response('{"message":"error"}')).store.questionsIn('safety')).rejects.toThrow('did not list');
 });
 
 test('a source with nothing held is an empty list, and an answer that is not the rows is an error, never "none"', async () => {

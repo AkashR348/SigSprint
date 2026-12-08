@@ -1,7 +1,7 @@
-import { addUsage, bankDomains, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
+import { addUsage, bankDomains, DOMAIN_LIMIT, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
 import { checkDraft, shuffleChoices, stemKey } from './check.ts';
 import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
-import { earlierUrls, type Failed, type Loaded } from './sources.ts';
+import { alikeUrls, earlierUrls, type Failed, type Loaded } from './sources.ts';
 import type { BatchTotals, Dropped, Store } from './store.ts';
 import { amount, checkSum, sameNumber } from './sum.ts';
 
@@ -101,21 +101,28 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
   // What the bank holds from each source, read once and added to as this batch keeps questions.
-  const held = new Map<string, Promise<Known[]>>();
+  const held = new Map<string, Promise<{ own: Known[]; alike: Known[] }>>();
   const heldFrom = (url: string, domain: BankDomain) => {
-    // A label whose set id changed is one source: what was kept under its old page is compared too.
-    if (!held.has(url)) held.set(url, Promise.all([url, ...earlierUrls(url)].map((u) => deps.store.questionsFrom(u, domain))).then((lists) => lists.flat()));
+    const from = (urls: string[]) => Promise.all(urls.map((u) => deps.store.questionsFrom(u, domain))).then((lists) => lists.flat());
+    // A label whose set id changed is one source: what was kept under its old page is its own too.
+    // `alike`: what a source of another domain that states the same facts holds.
+    if (!held.has(url)) held.set(url, Promise.all([from([url, ...earlierUrls(url)]), from(alikeUrls(url))]).then(([own, alike]) => ({ own, alike })));
     return held.get(url)!;
   };
-  // One question at a time per source, so two that ask the same fact cannot both pass by being compared at once.
-  const turns = new Map<string, Promise<void>>();
+  // What the bank holds in the batch's domain from any source: two sources may state one fact.
+  // `whole`: the bank gave fewer than it would at most, so none was left out.
+  let around: Promise<{ list: Known[]; whole: boolean }> | null = null;
+  const heldAround = () => (around ??= deps.store.questionsIn(request.domain).then((list) => ({ list, whole: list.length < DOMAIN_LIMIT })));
+  // One question at a time, so two that ask the same fact cannot both pass by being compared at once.
+  let turn: Promise<void> = Promise.resolve();
   const inTurn = (url: string, job: () => Promise<void>): Promise<void> => {
-    const run = (turns.get(url) ?? Promise.resolve()).then(job).catch((error: unknown) => {
-      // A write that failed may still have landed: the next question from this source reads the bank afresh.
+    const run = turn.then(job).catch((error: unknown) => {
+      // A write that failed may still have landed: the next question reads the bank afresh.
       held.delete(url);
+      around = null;
       throw error;
     });
-    turns.set(url, run.catch(() => {}));
+    turn = run.catch(() => {});
     return run;
   };
 
@@ -176,10 +183,14 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
         room += 1;
         drop(why);
       };
-      const known = await heldFrom(passage.sourceUrl, passage.domain);
+      const { own, alike } = await heldFrom(passage.sourceUrl, passage.domain);
       // Past the limit the bank would hold questions this comparison was never shown.
-      if (known.length >= SOURCE_LIMIT) return release('sourceFull');
-      const others = [...known, ...deps.shipped];
+      if (own.length >= SOURCE_LIMIT) return release('sourceFull');
+      const domain = await heldAround();
+      // The cap is held under the limit, so the list is whole; one cut short would hide questions from the comparison.
+      if (!domain.whole) return release('overCap');
+      const known = [...own, ...alike];
+      const others = [...known, ...domain.list.filter((q) => !known.some((k) => k.stem === q.stem)), ...deps.shipped];
       if (others.length > 0) {
         if (late()) return release('outOfTime');
         const same = spend(await deps.sameFact(question, others));
@@ -193,7 +204,9 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
         totals.kept += 1;
         if (mended) reworded.kept.push(question.stem);
         if (sums) worked.push({ stem: question.stem, sum: question.sum ?? '' });
-        known.push({ stem: question.stem, answer: question.choices[question.answer] });
+        const kept = { stem: question.stem, answer: question.choices[question.answer] };
+        own.push(kept);
+        domain.list.push(kept);
       } else release('duplicate');
     });
   }
