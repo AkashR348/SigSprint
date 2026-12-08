@@ -271,12 +271,43 @@ test('a long text is cut at sentences and loses nothing', () => {
 test('every source is a primary site, and every label is a drug card’s own label or one approved without a card', () => {
   const cardUrls = drugCards.map((c) => c.source.url);
   for (const label of labels) expect(cardUrls.includes(labelPage(label.setid))).toBe(label.card !== false);
-  // The labels read with no card are these and no others; a new one is approved first.
-  expect(labels.filter((l) => l.card === false).map((l) => l.brand)).toEqual([
-    'Zocor', 'Diovan', 'Aldactone', 'Xarelto', 'Jantoven', 'Glucotrol XL', 'Jardiance', 'Farxiga', 'Ozempic',
-    'Trulicity', 'Humalog', 'Basaglar', 'Prozac', 'Celexa', 'Effexor XR', 'Wellbutrin XL', 'Neurontin', 'Lyrica',
-    'Lamictal', 'Keppra', 'Topamax', 'Abilify', 'Concerta', 'Vyvanse', 'Cipro', 'Valtrex', 'Advair Diskus',
-    'Symbicort', 'Spiriva HandiHaler', 'Pepcid', 'Nexium', 'Fosamax', 'Proscar', 'Premarin', 'Viagra',
+  // The labels read with no card are these, each at its approved set id; a new one is approved first.
+  expect(labels.filter((l) => l.card === false).map((l) => [l.brand, l.setid])).toEqual([
+    ['Zocor', '8f55d5de-5a4f-4a39-8c84-c53976dd6af9'],
+    ['Diovan', '5ddba454-f3e6-43c2-a7a6-58365d297213'],
+    ['Aldactone', '0fed2822-3a03-4b64-9857-c682fcd462bc'],
+    ['Xarelto', '10db92f9-2300-4a80-836b-673e1ae91610'],
+    ['Jantoven', '19a69a72-ac5d-45d5-a94d-a5aaecbe4730'],
+    ['Glucotrol XL', 'eed99b60-d043-4249-9b2a-f05e46fb588d'],
+    ['Jardiance', 'faf3dd6a-9cd0-39c2-0d2e-232cb3f67565'],
+    ['Farxiga', '72ad22ae-efe6-4cd6-a302-98aaee423d69'],
+    ['Ozempic', 'adec4fd2-6858-4c99-91d4-531f5f2a2d79'],
+    ['Trulicity', '463050bd-2b1c-40f5-b3c3-0a04bb433309'],
+    ['Humalog', 'c8ecbd7a-0e22-4fc7-a503-faa58c1b6f3f'],
+    ['Basaglar', '0ad21db3-2b1c-4ed9-a687-bdd6a74d0aae'],
+    ['Prozac', 'c88f33ed-6dfb-4c5e-bc01-d8e36dd97299'],
+    ['Celexa', '4259d9b1-de34-43a4-85a8-41dd214e9177'],
+    ['Effexor XR', 'c848a5d8-ba94-4c84-80e3-0bf35fb8e32e'],
+    ['Wellbutrin XL', 'a435da9d-f6e8-4ddc-897d-8cd2bf777b21'],
+    ['Neurontin', '97935fd9-1d4a-43b6-a5d9-de994591187b'],
+    ['Lyrica', 'd4734e7d-5079-455e-8ff5-8f4539c998a9'],
+    ['Lamictal', 'd7e3572d-56fe-4727-2bb4-013ccca22678'],
+    ['Keppra', '3ca9df05-a506-4ec8-a4fe-320f1219ab21'],
+    ['Topamax', '21628112-0c47-11df-95b3-498d55d89593'],
+    ['Abilify', 'c040bd1d-45b7-49f2-93ea-aed7220b30ac'],
+    ['Concerta', '1a88218c-5b18-4220-8f56-526de1a276cd'],
+    ['Vyvanse', '704e4378-ca83-445c-8b45-3cfa51c1ecad'],
+    ['Cipro', '888dc7f9-ad9c-4c00-8d50-8ddfd9bd27c0'],
+    ['Valtrex', 'f8e0d8f8-cb73-4206-a484-88f5c4fbd719'],
+    ['Advair Diskus', '4eeb5f6a-593f-4a9e-9692-adefa2caf8fc'],
+    ['Symbicort', 'fafa4cf1-99c2-43d5-73ad-51f256de3be0'],
+    ['Spiriva HandiHaler', '820839ef-e53d-47e8-a3b9-d911ff92e6a9'],
+    ['Pepcid', 'a06502d9-7903-4f37-833e-e5763d502def'],
+    ['Nexium', 'f4853677-1622-4037-688b-fdf533a11d96'],
+    ['Fosamax', '14e931fd-2c5f-4d90-b7db-5980706f4a56'],
+    ['Proscar', '6f988153-fc74-4ca4-b29a-111f750c4a4b'],
+    ['Premarin', '258e1602-a3cf-4ccc-ca80-73dbbfb812ff'],
+    ['Viagra', '0b0be196-0c62-461c-94f4-9a35339b4501'],
   ]);
   expect(new Set(labels.map((l) => l.setid)).size).toBe(labels.length);
   for (const label of labels) expect(label.setid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -323,6 +354,21 @@ test('a rule’s link names its own chapter, and a part read in part names only 
     expect(rule.title).toBe(rule.agency === 'CPSC' ? 16 : rule.agency === 'EPA' ? 40 : undefined);
     for (const code of rule.only ?? []) expect(code.startsWith(`${rule.part}.`)).toBe(true);
   }
+  // The sections approved of each part read in part; one fewer or one more is a change to approve.
+  expect(rules.filter((r) => r.only !== undefined).map((r) => [r.part, r.only])).toEqual([
+    ['1300', ['1300.01']],
+    ['1301', ['1301.11', '1301.12', '1301.75', '1301.76', '1301.90', '1301.91', '1301.92', '1301.93']],
+    ['1308', ['1308.12', '1308.13', '1308.14', '1308.15']],
+    ['1311', ['1311.100', '1311.200']],
+    ['1314', ['1314.05', '1314.20', '1314.25', '1314.30', '1314.35']],
+    ['7', ['7.3', '7.40', '7.42', '7.49', '7.50']],
+    ['1700', ['1700.1', '1700.14', '1700.15']],
+    ['266', ['266.500', '266.505', '266.506', '266.507']],
+    ['207', ['207.33', '207.35', '207.37']],
+    ['210', ['210.3']],
+    ['211', ['211.130', '211.137', '211.150', '211.204']],
+    ['201', ['201.2', '201.17', '201.18', '201.25']],
+  ]);
   // A part read whole is one that is all about what its domain asks.
   expect(rules.filter((r) => r.only === undefined).map((r) => r.part)).toEqual(['1304', '1305', '1306', '1317', '290', '208', '206']);
 });

@@ -130,6 +130,7 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
   expect(sent.system).toContain('summed over the days of a course is trivia');
+  expect(sent.system).toContain("a made-up patient's age and weight do not fit each other");
   expect(sent.system).toContain('a choice carries words that do not answer the stem');
   expect(sent.system).toContain("it uses the answer's own key word");
   expect(sent.system).toContain('totals something nobody dispenses or takes');
