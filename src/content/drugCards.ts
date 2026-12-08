@@ -124,7 +124,7 @@ export const drugCards: readonly DrugCard[] = [
     usedFor: 'Acute coronary syndrome; recent heart attack or stroke; peripheral arterial disease',
     watchFor: 'Bleeding',
     trick: trick('-grel'),
-    source: label('Plavix', '01b14603-8f29-4fa3-8d7e-9d523f802e0b'),
+    source: label('Plavix', 'de8b0b67-eb25-4684-83b5-7ad785314227'),
   },
   {
     id: 'drug-apixaban',
@@ -230,7 +230,7 @@ export const drugCards: readonly DrugCard[] = [
     usedFor: 'Short-term treatment of insomnia with trouble falling asleep',
     watchFor: 'Drowsiness, dizziness, diarrhea',
     trick: trick('-pidem'),
-    source: label('Ambien', 'c36cadf4-65a4-4466-b409-c82020b42452'),
+    source: label('Ambien', '747949c5-2c91-4909-8a07-71b6826f8e97'),
   },
   {
     id: 'drug-azithromycin',

@@ -598,3 +598,19 @@ test("a calculation's choices are amounts and are never reworded", async () => {
   expect(added).toEqual([]);
   expect(finished[0].dropped).toEqual({ longest: 1 });
 });
+
+test("a question from a label whose set id changed is compared with what was kept under its old page", async () => {
+  const now = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=de8b0b67-eb25-4684-83b5-7ad785314227';
+  const before = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01b14603-8f29-4fa3-8d7e-9d523f802e0b';
+  const old: Known = { stem: 'What is Plavix used for?', answer: 'Acute coronary syndrome' };
+  const { deps, store, added, finished } = setup({
+    loadPassages: jest.fn(async () => ({ passages: [{ ...passage(0), sourceUrl: now }], unavailable: 0, failed: [] })),
+    sameFact: jest.fn(async () => ok(true)),
+  });
+  store.questionsFrom.mockImplementation(async (url: string) => (url === before ? [old] : []));
+  await runBatch(deps, one);
+  expect(store.questionsFrom.mock.calls.map(([url]) => url).sort()).toEqual([before, now].sort());
+  expect((deps.sameFact as jest.Mock).mock.calls[0][1]).toEqual([old]);
+  expect(added).toEqual([]);
+  expect(finished[0].dropped).toEqual({ sameFact: 1 });
+});

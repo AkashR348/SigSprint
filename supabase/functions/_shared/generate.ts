@@ -1,7 +1,7 @@
 import { addUsage, bankDomains, noUsage, SOURCE_LIMIT, type BankDomain, type Draft, type Known, type Passage } from './bank.ts';
 import { checkDraft, shuffleChoices, stemKey } from './check.ts';
 import type { ModelResult, ModelSettings, UsefulVerdict } from './model.ts';
-import type { Failed, Loaded } from './sources.ts';
+import { earlierUrls, type Failed, type Loaded } from './sources.ts';
 import type { BatchTotals, Dropped, Store } from './store.ts';
 import { amount, checkSum, sameNumber } from './sum.ts';
 
@@ -101,7 +101,8 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   // What the bank holds from each source, read once and added to as this batch keeps questions.
   const held = new Map<string, Promise<Known[]>>();
   const heldFrom = (url: string) => {
-    if (!held.has(url)) held.set(url, deps.store.questionsFrom(url));
+    // A label whose set id changed is one source: what was kept under its old page is compared too.
+    if (!held.has(url)) held.set(url, Promise.all([url, ...earlierUrls(url)].map((u) => deps.store.questionsFrom(u))).then((lists) => lists.flat()));
     return held.get(url)!;
   };
   // One question at a time per source, so two that ask the same fact cannot both pass by being compared at once.

@@ -3,6 +3,7 @@ import {
   docsFor,
   ecfrSections,
   labelPage,
+  earlierUrls,
   labels,
   labelXml,
   loadPassages,
@@ -260,6 +261,9 @@ test('a long text is cut at sentences and loses nothing', () => {
 test('every source is a primary site, and every label is a drug card’s own label', () => {
   const cardUrls = drugCards.map((c) => c.source.url);
   for (const label of labels) expect(cardUrls).toContain(labelPage(label.setid));
+  // The writer reads every card's label but the two DailyMed serves no XML for.
+  const read = labels.map((l) => l.brand);
+  expect(drugCards.map((c) => c.brand).filter((brand) => !read.includes(brand)).sort()).toEqual(['Flomax', 'Glucophage']);
   const hosts = (['medications', 'federal', 'safety', 'orderEntry'] as const).flatMap((d) => docsFor(d).map((doc) => new URL(doc.sourceUrl).host));
   expect(new Set(hosts)).toEqual(new Set(['dailymed.nlm.nih.gov', 'www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
   for (const page of pages) expect(page.url).toMatch(page.site === 'FDA' ? /^https:\/\/www\.fda\.gov\// : /^https:\/\/www\.cdc\.gov\//);
@@ -428,4 +432,17 @@ test('a source that cannot be read is counted and not replaced', async () => {
   const { passages, unavailable } = await loadPassages('medications', 3, serving({}), () => 0);
   expect(passages).toEqual([]);
   expect(unavailable).toBe(3);
+});
+
+test("a label whose set id changed still answers for the page its questions were stored under", () => {
+  const plavix = labels.find((l) => l.brand === 'Plavix')!;
+  expect(earlierUrls(labelPage(plavix.setid))).toEqual(['https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=01b14603-8f29-4fa3-8d7e-9d523f802e0b']);
+  const ambien = labels.find((l) => l.brand === 'Ambien')!;
+  expect(earlierUrls(labelPage(ambien.setid))).toEqual(['https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=c36cadf4-65a4-4466-b409-c82020b42452']);
+  // A label never moved, a rule and an unknown address have none.
+  expect(earlierUrls(labelPage(labels.find((l) => l.brand === 'Lasix')!.setid))).toEqual([]);
+  expect(earlierUrls('https://www.ecfr.gov/current/title-21/chapter-II/part-1306')).toEqual([]);
+  // No old set id is still read, or is another label's.
+  const old = labels.flatMap((l) => l.was ?? []);
+  expect(labels.filter((l) => old.includes(l.setid))).toEqual([]);
 });

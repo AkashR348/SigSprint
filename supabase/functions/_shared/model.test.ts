@@ -122,6 +122,8 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.messages[0].content).not.toContain('<passage>');
   expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
+  expect(sent.system).toContain('summed over the days of a course is trivia');
+  expect(sent.system).toContain('a choice carries words that do not answer the stem');
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
@@ -223,7 +225,9 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   expect(sent.system).toContain('comes out exactly');
   expect(sent.system).toContain('Never ask the student to choose or adjust a dose');
   // Guards against bare totals, a choice nobody could take, and an explanation that misdescribes a wrong choice.
-  expect(sent.system).toContain('A bare total of milligrams over a course is the weakest kind');
+  expect(sent.system).toContain('Never ask for a bare total of milligrams');
+  // With no strength in the passage a sum is still asked, as a dose or a volume.
+  expect(sent.system).toContain('ask for a dose, a daily dose or a volume per dose instead');
   expect(sent.system).toContain('never an amount nobody could dispense or take');
   expect(sent.system).toContain('says nothing about the wrong choices');
   expect(sent.system).toContain('counted one way only');
@@ -285,6 +289,9 @@ test('the rewording is sent the passage, the choices in order and which is corre
   expect(sent.system).toContain('at most 2 longer than the longest wrong choice');
   expect(sent.system).toContain('more than 2.5 times the shortest and more than 25 longer');
   expect(sent.system).toContain('First shorten the correct choice');
+  // A wrong choice is not made longer with words that do not answer the question.
+  expect(sent.system).toContain('Never tack a label, a category or an aside onto a choice');
+  expect(sent.system).toContain('leave it as it is, even if the lengths then stay uneven');
   expect(sent.system).toContain('Where it names or quotes a choice, keep those words in that choice');
   expect(sent.output_config?.format?.schema).toMatchObject({ required: ['choices'] });
 });

@@ -39,17 +39,19 @@ the function's time limit. For each passage:
    returns drafts, each with a quote.
 3. Code drops a draft whose shape is wrong, whose quote is not in the passage word for word, that
    has a catch-all choice ("all of the above", "A and C"), that names a choice by letter or place,
-   that asks for the wrong one ("which is NOT", "all EXCEPT"), whose answer is the longest choice
-   by more than two letters, or that has one choice far longer than another (`check.ts`).
-   For those last two alone, the writer model is first sent the draft's four choices once, with
-   the passage and which is correct, and returns them in the same order with their lengths evened
+   that asks for the wrong one ("which is NOT", "all EXCEPT"), whose answer is the longest choice by
+   more than two letters, or that has one choice far longer than another (`check.ts`). For those
+   last two alone, the writer model is first sent the draft's four choices once, with the passage
+   and which is correct, and returns them in the same order with their lengths evened
    (`rewordChoices`). It is shown the explanation too, and told to keep any words the explanation
-   names a choice by. The stem, quote, explanation and answer are not its to change, the new
-   choices go through every check in this step and every step below, and a draft that is still
-   uneven, or whose rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A
-   calculation's choices are amounts and are never reworded. The call's answer counts the drafts
-   sent back and those that then passed under `reworded`, and lists the stems kept with reworded
-   choices, so the person who reads the lot reads those first; it is not stored.
+   names a choice by, and never to lengthen a wrong choice with words that do not answer the stem,
+   even if the draft then stays uneven and is dropped; the usefulness check calls a choice like that
+   `poorlyFormed`. The stem, quote, explanation and answer are not its to change, the new choices go
+   through every check in this step and every step below, and a draft that is still uneven, or whose
+   rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A calculation's
+   choices are amounts and are never reworded. The call's answer counts the drafts sent back and
+   those that then passed under `reworded`, and lists the stems kept with reworded choices, so the
+   person who reads the lot reads those first; it is not stored.
 4. The choices are shuffled. The checker model judges whether the question is worth a technician
    student's time in that domain, without the passage, and names why if not: `trivia`,
    `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because
@@ -102,6 +104,9 @@ under Order Entry; any other domain with `sums` is refused. The batch runs as ab
 differences:
 
 - The passage is always a label's Dosage and Administration section, never a rule or a page.
+- The writer asks for what is worked out at the counter: a quantity to dispense, a days' supply, a
+  volume or a dose. It is told never to ask for a bare total of drug summed over the days of a course,
+  and the usefulness check calls one `trivia`; only those two model calls guard this.
 - The writer sets out a made-up prescription that takes at least one figure from the label, and
   returns its arithmetic as a `sum`, such as `20 * 15 / (24 / 8)`, with the quote that holds the
   label's figure.
@@ -144,9 +149,17 @@ live project with the next `npx supabase db push --remote`.
 The source list is in `sources.ts`, and `sources.test.ts` holds each to its site. A new source is
 added there, and a new kind of source is first approved as rule 7 says.
 
+A label is read from DailyMed's XML service by its set id. A company that takes over a brand files
+a new label under a new set id, and the old one then answers 404 there while its page still opens:
+the batch's answer names it under `unavailable`, and the set id is changed in `sources.ts` and on
+the drug card once the card is checked against the new label. The old set id stays on the label's
+entry as `was`, so step 7 still compares a new question with those stored under the old page.
+Glucophage and Flomax have no brand label of their own on that service, so the writer reads
+neither; their drug cards still cite the last brand label's page.
+
 | Domain | Written from |
 | --- | --- |
-| Medications | The 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
+| Medications | 22 of the 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
 | Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR. |
 | Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides); the FDA's pages on tall man lettering, MedWatch, serious adverse events and medication errors; the CDC's pages on hand hygiene and VAERS. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
 | Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
