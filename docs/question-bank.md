@@ -60,10 +60,10 @@ the function's time limit. For each passage:
    same choice.
 6. The checker model is then shown the answer, the quote and the explanation, and must find that
    the passage bears them out.
-7. The question is compared with every question stored from the same source, the retired among
-   them, and with those this batch has kept from it: the checker model says whether any tests the
-   same fact, however it is worded. A stem already kept and a full domain are checked first, since
-   they cost nothing. Within one batch, questions from one source take this step one at a time, so two
+7. The question is compared with every question stored from the same source, the retired among them,
+   and with those this batch has kept from it: the checker model says whether any tests the same
+   fact, however it is worded. A stem already kept and a full domain are checked first, since they
+   cost nothing. Within one batch, questions from one source take this step one at a time, so two
    alike cannot both pass by being compared at once. With nothing held, there is no call. What this
    does not cover: two batches running at the same moment do not see each other's questions, and the
    labels are shared by Medications and the calculation batches, so run one batch at a time; and a
