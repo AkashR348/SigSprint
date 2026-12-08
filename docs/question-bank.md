@@ -146,12 +146,17 @@ the person who reads the lot before it goes live checks it again.
 `20261207010000_source_index.sql` adds an index for the list of what a source holds. It reaches the
 live project with the next `npx supabase db push --remote`.
 
-The source list is in `sources.ts`, and `sources.test.ts` holds each to its site. A new source is
-added there, and a new kind of source is first approved as rule 7 says.
+The source list is in `sources.ts`, and `sources.test.ts` holds each to its site. A label is read
+from DailyMed's XML service by its set id. A company that takes over a brand files a new label under
+a new set id, and the old one then answers 404 there while its page still opens: the batch's answer
+names it under `unavailable`, and the set id is changed in `sources.ts` and on the drug card once
+the card is checked against the new label. Glucophage and Flomax have no brand label of their own
+on that service, so the writer reads neither; their drug cards still cite the last brand label's
+page. A new source is added there, and a new kind of source is first approved as rule 7 says.
 
 | Domain | Written from |
 | --- | --- |
-| Medications | The 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
+| Medications | 22 of the 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
 | Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR. |
 | Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides); the FDA's pages on tall man lettering, MedWatch, serious adverse events and medication errors; the CDC's pages on hand hygiene and VAERS. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
 | Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
