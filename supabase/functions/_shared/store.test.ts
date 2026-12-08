@@ -51,14 +51,14 @@ test('the day\'s batches are counted from the time given', async () => {
   });
 });
 
-test('the questions held from a source are asked for by its address, newest first, leaving out the retired', async () => {
+test('the questions held from a source are asked for by its address, newest first, the retired among them', async () => {
   const rows = [{ stem: question.stem, choices: question.choices, answer: 1 }];
   const { store, fetcher } = answering(() => new Response(JSON.stringify(rows)));
   expect(await store.questionsFrom(passage.sourceUrl)).toEqual([{ stem: question.stem, answer: 'No refills' }]);
   const { url, method, headers } = sent(fetcher);
   expect(method).toBe('GET');
   expect(url).toBe(
-    `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${SOURCE_LIMIT}`,
+    `https://ref.supabase.co/rest/v1/questions?select=stem,choices,answer&source_url=eq.${encodeURIComponent(passage.sourceUrl)}&order=created_at.desc&limit=${SOURCE_LIMIT}`,
   );
   expect(headers.apikey).toBe('service-key');
 });

@@ -49,7 +49,7 @@ export type Store = {
   batchesSince(since: Date): Promise<number>;
   /** False when a batch with this id already exists: the request was sent twice. */
   startBatch(id: string, domain: BankDomain, settings: ModelSettings): Promise<boolean>;
-  /** The questions held from one source that are not retired, newest first, up to `SOURCE_LIMIT`. */
+  /** The questions ever stored from one source, retired ones too, newest first, up to `SOURCE_LIMIT`. */
   questionsFrom(sourceUrl: string): Promise<Known[]>;
   /** Stores a checked question as pending. False when the bank already holds the same stem. */
   addQuestion(batchId: string, passage: Passage, question: Draft): Promise<boolean>;
@@ -85,7 +85,7 @@ export function supabaseStore(url: string, serviceKey: string, fetcher: typeof f
       return response.status !== 409;
     },
     async questionsFrom(sourceUrl) {
-      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&status=neq.retired&order=created_at.desc&limit=${SOURCE_LIMIT}`;
+      const query = `select=stem,choices,answer&source_url=eq.${encodeURIComponent(sourceUrl)}&order=created_at.desc&limit=${SOURCE_LIMIT}`;
       const rows: unknown = await (await send(`/questions?${query}`, { method: 'GET' })).json();
       // A reply that is not the rows asked for is a failure, never "none held".
       if (!Array.isArray(rows)) throw new Error('The bank did not list the questions held');
