@@ -30,9 +30,9 @@ the function's time limit. For each passage:
 
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
    sections its domain is written from; a part of the CFR from the eCFR at the date the eCFR says
-   its title is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take
-   turns from a random start, so Patient Safety's one rule is not lost among its pages. A long
-   section is cut into stretches of at most 8,000 characters; one is used.
+   its title is current; or an FDA or CDC page, cut to its article. Each rule and page of a domain
+   is as likely to be drawn as any other, so a few pages are not read as often as many rules. A
+   long section is cut into stretches of at most 8,000 characters; one is used.
 2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
    under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
    does: trial figures, NDC numbers, pack sizes, a tablet's look, a prescriber's judgement. It
@@ -259,8 +259,8 @@ parts, so its calls ask for 4 passages; the others ask for 5. With `perPassage` 
 | `safety` | 2 | 20 |
 | `orderEntry` | 2 | 20 |
 
-Those were the pilot's calls. Order Entry has since changed: a plain call reads only its three
-FDA parts, so it takes at most 3 passages, and its label questions come from calculation calls
+Those were the pilot's calls. Order Entry has since changed: a plain call reads only its five
+FDA parts, so it takes at most 5 passages, and its label questions come from calculation calls
 (`sums`), which may ask for 5.
 
 That was 86 drafts in close to the exam's shares. The checks drop some, so the pilot is the first 50

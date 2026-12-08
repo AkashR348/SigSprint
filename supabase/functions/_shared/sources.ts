@@ -216,7 +216,7 @@ export const pages: readonly Page[] = [
   },
   {
     url: 'https://www.fda.gov/drugs/drug-safety-and-availability/risk-evaluation-and-mitigation-strategies-rems',
-    name: 'Risk Evaluation and Mitigation Strategies, REMS',
+    name: 'Risk Evaluation and Mitigation Strategies | REMS',
     site: 'FDA',
     domain: 'federal',
   },
@@ -228,7 +228,7 @@ export const pages: readonly Page[] = [
   },
   {
     url: 'https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/frequently-asked-questions-faqs-about-rems',
-    name: 'Frequently Asked Questions about REMS',
+    name: 'Frequently Asked Questions (FAQs) about REMS',
     site: 'FDA',
     domain: 'federal',
   },
@@ -583,10 +583,10 @@ export async function loadPassages(
     fetched.set(url, known);
     return known;
   };
-  // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
-  // many labels, and a batch of one passage is not always a rule.
+  // Rules and pages are one pool, so each is drawn as often as any other and a few pages never
+  // crowd out many rules; labels take turns with that pool from a random start.
   const docs = docsFor(domain, sums);
-  const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
+  const left = [docs.filter((doc) => doc.kind !== 'label'), docs.filter((doc) => doc.kind === 'label')].filter((group) => group.length > 0);
   const chosen: Doc[] = [];
   const start = Math.min(left.length - 1, Math.floor(random() * left.length));
   for (let turn = start; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {

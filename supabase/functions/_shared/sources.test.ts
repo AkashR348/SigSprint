@@ -348,7 +348,7 @@ test('an FDA part gives only the sections approved, never the rest of the part',
   for (const spin of [0.5, 0.99]) {
     const again = await loadPassages('orderEntry', 40, fetcher, () => spin);
     expect(again.passages).toHaveLength(fda.length);
-    for (const p of again.passages.filter((q) => !q.sourceUrl.endsWith('part-206'))) expect(p.heading).toMatch(/Allowed\.$/);
+    for (const p of again.passages.filter((q) => fda.find((r) => q.sourceUrl === rulePage(r))?.only !== undefined)) expect(p.heading).toMatch(/Allowed\.$/);
   }
 });
 
@@ -464,15 +464,37 @@ test('a federal passage is its own part\u2019s text, at the date the eCFR gives 
   expect(asked).toContain('https://www.ecfr.gov/api/versioner/v1/full/2026-11-25/title-40.xml?part=266&subpart=P');
 });
 
-test('a federal passage is not read when the eCFR gives no date for title 21', async () => {
-  const fetcher = serving({ [TITLES_URL]: JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }] }) });
+test('a rule is not read when the eCFR gives no date for its title, and the pages still are', async () => {
   const federal = rules.filter((r) => r.domain === 'federal');
-  const { passages, unavailable, failed } = await loadPassages('federal', 100, fetcher, () => 0);
-  expect({ passages, unavailable }).toEqual({ passages: [], unavailable: docsFor('federal').length });
+  const federalPages = pages.filter((p) => p.domain === 'federal');
+  const fetcher = serving({
+    [TITLES_URL]: JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }] }),
+    ...Object.fromEntries(federalPages.map((p) => [p.url, tallMan])),
+  });
+  const { passages, failed } = await loadPassages('federal', 100, fetcher, () => 0);
+  expect(passages.map((p) => p.sourceUrl).sort()).toEqual(federalPages.map((p) => p.url).sort());
   // Each rule is refused for its own title's missing date, never read at another title's.
-  expect(failed.filter((f) => f.why.startsWith('eCFR gave no date')).map((f) => f.why).sort()).toEqual(
-    federal.map((r) => `eCFR gave no date for title ${r.title ?? 21}`).sort(),
+  expect(failed.map((f) => [f.source, f.why]).sort()).toEqual(
+    federal.map((r) => [ruleTitle(r), `eCFR gave no date for title ${r.title ?? 21}`]).sort(),
   );
+});
+
+test('each Federal rule and page is as likely as any other, so its few pages are not drawn as often as its rules', async () => {
+  const federal = docsFor('federal');
+  const federalPages = pages.filter((p) => p.domain === 'federal');
+  const fetcher = serving({
+    [TITLES_URL]: titles,
+    ...Object.fromEntries(rules.filter((r) => r.domain === 'federal').map((r) => [ruleXml(ruleDate(r), r), fdaPartFor(r.part, r.only ?? [`${r.part}.12`])])),
+    ...Object.fromEntries(federalPages.map((p) => [p.url, tallMan])),
+  });
+  // One even step through the draw for each document: every one comes up once.
+  const drawn: string[] = [];
+  for (let i = 0; i < federal.length; i += 1) {
+    drawn.push((await loadPassages('federal', 1, fetcher, () => (i + 0.5) / federal.length)).passages[0].sourceUrl);
+  }
+  expect([...drawn].sort()).toEqual(federal.map((d) => d.sourceUrl).sort());
+  expect(drawn.filter((url) => url.includes('www.fda.gov'))).toHaveLength(federalPages.length);
+  expect(federalPages.length / federal.length).toBeLessThan(0.3);
 });
 
 test('a source that cannot be read is counted and not replaced', async () => {

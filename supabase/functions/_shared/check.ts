@@ -77,7 +77,7 @@ export function checkDraft(draft: Draft, passage: string, taken: ReadonlySet<str
   // The choices are shuffled after this, so a letter or a place would point at the wrong one.
   if ([draft.stem, draft.explanation].some((text) => LETTER_REF.test(text))) return 'letterRef';
   if (asksNegative(draft.stem)) return 'negative';
-  if ([draft.stem, ...draft.choices].some((text) => BARRED.test(text))) return 'barred';
+  if ([draft.stem, ...draft.choices, draft.explanation].some((text) => BARRED.test(text))) return 'barred';
   const quote = normalise(draft.quote);
   if (quote.length < MIN_QUOTE || !normalise(passage).includes(quote)) return 'quote';
   const others = draft.choices.filter((_, i) => i !== draft.answer).map((c) => c.length);
