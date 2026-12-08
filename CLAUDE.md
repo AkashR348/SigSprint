@@ -96,19 +96,20 @@ this SDK; read it before touching an Expo or React Native API.
     draft that fails only on its choices' lengths is sent back once for new choices, which are then
     checked like any others); a model call judges it useful to a technician student in its domain;
     another, not shown the answer, picks the same choice from the passage alone; another finds the
-    quote and explanation borne out; and another finds no question held from the same source, or
-    retired from it in the same domain, that tests the same fact.
+    quote and explanation borne out; and another finds no question held from the same source,
+    retired from it in the same domain, or shipped in the app under any domain, that tests the same
+    fact.
     A calculation question is written from a label's dosing section with its sum: code works the
     sum, which may use only numbers the stem gives, with a figure stated as the quote states it,
     and must come to the answer exactly, and a model call not shown the choices must come to the
     same number. Where the label gives the patient its own figure, as a row of a dosing table
     does, the model checks are told to pass no other answer.
     Every stored question is `pending`; the app's key can read only `published` rows, and no code
-    publishes. A batch is always closed with the tokens it spent, even when it fails, and starts
-    no new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,
-    `sources.test.ts`, `store.test.ts`, `sum.test.ts` and `handler.test.ts` assert each;
-    `supabase/tests/run.sh` applies the migrations to an empty database in CI and tries the
-    database rules as the app's key would, and only a pilot read by a person checks the model's
+    publishes. A batch is always closed with the tokens it spent, even when it fails, and starts no
+    new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,
+    `sources.test.ts`, `store.test.ts`, `sum.test.ts`, `shipped.test.ts` and `handler.test.ts`
+    assert each; `supabase/tests/run.sh` applies the migrations to an empty database in CI and tries
+    the database rules as the app's key would, and only a pilot read by a person checks the model's
     judgement. The rest is in `docs/question-bank.md`.
 
 14. **The phone's copy of the bank is only a copy, and never stands in for a check that failed.**
