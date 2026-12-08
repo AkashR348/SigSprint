@@ -97,7 +97,7 @@ this SDK; read it before touching an Expo or React Native API.
     checked like any others); a model call judges it useful to a technician student in its domain;
     another, not shown the answer, picks the same choice from the passage alone; another finds the
     quote and explanation borne out; and another finds no question held from the same source,
-    retired from it in the same domain, or shipped in the app for that domain, that tests the same
+    retired from it in the same domain, or shipped in the app under any domain, that tests the same
     fact.
     A calculation question is written from a label's dosing section with its sum: code works the
     sum, which may use only numbers the stem gives, with a figure stated as the quote states it,

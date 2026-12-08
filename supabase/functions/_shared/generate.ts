@@ -52,8 +52,8 @@ export type Deps = {
   supports(passage: Passage, question: Draft): Promise<ModelResult<boolean>>;
   useful(domain: BankDomain, question: Draft): Promise<ModelResult<UsefulVerdict>>;
   sameFact(question: Draft, others: readonly Known[]): Promise<ModelResult<boolean>>;
-  // The questions that ship in the app for a domain: a bank question must not repeat one.
-  shipped(domain: BankDomain): readonly Known[];
+  // Every question that ships in the app: tests draw across domains, so a bank question repeats none.
+  shipped: readonly Known[];
   random(): number;
   newId(): string;
   now(): Date;
@@ -179,7 +179,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       const known = await heldFrom(passage.sourceUrl, passage.domain);
       // Past the limit the bank would hold questions this comparison was never shown.
       if (known.length >= SOURCE_LIMIT) return release('sourceFull');
-      const others = [...known, ...deps.shipped(passage.domain)];
+      const others = [...known, ...deps.shipped];
       if (others.length > 0) {
         if (late()) return release('outOfTime');
         const same = spend(await deps.sameFact(question, others));

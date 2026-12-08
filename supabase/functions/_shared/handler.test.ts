@@ -121,8 +121,7 @@ test('a good request runs a batch with the settings given and answers with its r
   // Writer, usefulness, blind check, support, same fact: the bank holds nothing from this label, but the app ships questions.
   expect(asked.map((a) => a.model)).toEqual(['writer-x', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5']);
   const compared = String(asked[4].messages[0].content);
-  for (const q of shipped.medications) expect(compared).toContain(`${q.stem}\n   Answer: ${q.answer}`);
-  expect(compared).not.toContain(shipped.federal[0].stem);
+  for (const q of shipped) expect(compared).toContain(`${q.stem}\n   Answer: ${q.answer}`);
   expect(fetcher.mock.calls.some(([input]) => String(input).includes('/questions?select=stem,choices,answer&source_url=eq.'))).toBe(true);
   expect(stored).toEqual([expect.objectContaining({ domain: 'medications', stem: draft.stem, quote: draft.quote, source_version: 'label version 8, 2024-04-15' })]);
   expect(stored[0]).not.toHaveProperty('status');
@@ -177,9 +176,9 @@ test('a request for sums writes from a dosing section, solves without the choice
 
   expect(status).toBe(200);
   expect(body).toMatchObject({ ran: true, status: 'done', passages: 1, drafts: 1, kept: 1, dropped: {} });
-  // Writer, usefulness, solver, support, same fact against the app's Order Entry questions.
+  // Writer, usefulness, solver, support, same fact against the app's questions.
   expect(asked).toHaveLength(5);
-  expect(String(asked[4].messages[0].content)).toContain(shipped.orderEntry[0].stem);
+  expect(String(asked[4].messages[0].content)).toContain(shipped[0].stem);
   expect(String(asked[0].messages[0].content)).toContain('every 8 hours');
   expect(String(asked[0].messages[0].content)).not.toContain('Bottles of 100');
   const solver = String(asked[2].messages[0].content);

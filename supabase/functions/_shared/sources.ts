@@ -74,7 +74,7 @@ type Rule = {
   subpart?: string;
   name: string;
   chapter: 'I' | 'II';
-  // Named in the link where the eCFR's own address for the part names it.
+  // In the link for titles 16 and 40 only: title 21's links stay short, since stored questions cite them.
   subchapter?: string;
   agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA';
   domain: BankDomain;

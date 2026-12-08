@@ -66,7 +66,7 @@ export async function handle(request: Request, env: Env, tools: Tools): Promise<
         supports: (passage, question) => supportsAnswer(client, settings, passage, question),
         useful: (domain, question) => judgeUseful(client, settings, domain, question),
         sameFact: (question, others) => asksSameFact(client, settings, question, others),
-        shipped: (domain) => shipped[domain],
+        shipped,
         random: Math.random,
         newId: () => crypto.randomUUID(),
         now: () => new Date(),

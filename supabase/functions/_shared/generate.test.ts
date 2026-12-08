@@ -55,7 +55,7 @@ function setup(over: Partial<Deps> = {}, live = 0, held: Known[] = []) {
     supports: jest.fn(async () => ok(true)),
     useful: jest.fn(async () => ok<UsefulVerdict>('useful')),
     sameFact: jest.fn(async () => ok(false)),
-    shipped: () => [],
+    shipped: [],
     random: () => 0.3,
     newId: () => 'batch-1',
     now: () => new Date('2026-12-01T21:30:00Z'),
@@ -170,12 +170,11 @@ test('a question that asks something new of the same source is kept', async () =
   expect(finished[0]).toMatchObject({ kept: 1, dropped: {} });
 });
 
-test('a question that repeats one shipped in the app is dropped, though the bank holds nothing from its source', async () => {
-  const inApp: Known[] = [{ stem: 'A Schedule III or IV prescription may be refilled at most:', answer: '5 times within 6 months' }];
-  const shippedFor = jest.fn((_d: BankDomain) => inApp);
-  const { deps, added, finished } = setup({ sameFact: jest.fn(async () => ok(true)), shipped: shippedFor });
+test('a question that repeats one shipped in the app under any domain is dropped, though the bank holds nothing from its source', async () => {
+  // A Federal draft from the recall rule is caught by a question the app ships under Patient Safety.
+  const inApp: Known[] = [{ stem: 'Which recall class is for a product that may cause serious harm or death?', answer: 'Class I' }];
+  const { deps, added, finished } = setup({ sameFact: jest.fn(async () => ok(true)), shipped: inApp });
   await runBatch(deps, { ...request, passages: 1 });
-  expect(shippedFor).toHaveBeenCalledWith('federal');
   expect((deps.sameFact as jest.Mock).mock.calls[0][1]).toEqual(inApp);
   expect(added).toEqual([]);
   expect(finished[0]).toMatchObject({ kept: 0, dropped: { sameFact: 1 } });
