@@ -16,6 +16,12 @@ const good: Draft = {
 };
 const none = new Set<string>();
 
+test('a draft about marijuana is dropped, in its stem or a choice', () => {
+  expect(checkDraft({ ...good, stem: 'Which schedule is marijuana in under federal rules?' }, passage, none)).toBe('barred');
+  expect(checkDraft({ ...good, stem: 'Which schedule is Marihuana extract placed in?' }, passage, none)).toBe('barred');
+  expect(checkDraft({ ...good, choices: ['No refills', 'One refill', 'Cannabis only', 'Two refills'] }, passage, none)).toBe('barred');
+});
+
 test('a sound draft passes', () => {
   expect(checkDraft(good, passage, none)).toBeNull();
 });

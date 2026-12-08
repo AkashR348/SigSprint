@@ -1,6 +1,9 @@
 import type { Draft } from './bank.ts';
 
-export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'negative' | 'quote' | 'longest' | 'uneven' | 'duplicate';
+export type DropReason = 'shape' | 'catchAll' | 'letterRef' | 'negative' | 'barred' | 'quote' | 'longest' | 'uneven' | 'duplicate';
+
+// Marijuana's schedule in the rule and in what students are taught do not agree, so the bank asks nothing on it.
+const BARRED = /\bmari[hj]uana\b|\bcannabis\b/i;
 
 const MIN_QUOTE = 20;
 // Mirrors `starterQuestions.test.ts`: the answer may not be the longest choice by more than this.
@@ -74,6 +77,7 @@ export function checkDraft(draft: Draft, passage: string, taken: ReadonlySet<str
   // The choices are shuffled after this, so a letter or a place would point at the wrong one.
   if ([draft.stem, draft.explanation].some((text) => LETTER_REF.test(text))) return 'letterRef';
   if (asksNegative(draft.stem)) return 'negative';
+  if ([draft.stem, ...draft.choices].some((text) => BARRED.test(text))) return 'barred';
   const quote = normalise(draft.quote);
   if (quote.length < MIN_QUOTE || !normalise(passage).includes(quote)) return 'quote';
   const others = draft.choices.filter((_, i) => i !== draft.answer).map((c) => c.length);

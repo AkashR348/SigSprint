@@ -30,21 +30,80 @@ export const labels: readonly { brand: string; setid: string; was?: readonly str
 ];
 
 type Rule = {
+  // The title of the CFR the part is in; 21 where none is given.
+  title?: 16 | 40;
   part: string;
+  // The one subpart read from a part whose other subparts are about something else.
+  subpart?: string;
   name: string;
   chapter: 'I' | 'II';
-  agency: 'FDA' | 'DEA';
+  agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA';
   domain: BankDomain;
   // The only sections read from a part that is mostly about something else.
   only?: readonly string[];
 };
 
-// Title 21: the DEA's rules are chapter II, the FDA's chapter I.
+// Title 21: the DEA's rules are chapter II, the FDA's chapter I. The CPSC's are title 16, chapter II;
+// the EPA's title 40, chapter I.
 export const rules: readonly Rule[] = [
   { part: '1304', name: 'Records and Reports of Registrants', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1305', name: 'Orders for Schedule I and II Controlled Substances', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1306', name: 'Prescriptions', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1317', name: 'Disposal', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1300', name: 'Definitions', chapter: 'II', agency: 'DEA', domain: 'federal', only: ['1300.01'] },
+  {
+    part: '1301',
+    name: 'Registration of Manufacturers, Distributors, and Dispensers of Controlled Substances',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1301.11', '1301.12', '1301.75', '1301.76', '1301.90', '1301.91', '1301.92', '1301.93'],
+  },
+  {
+    part: '1308',
+    name: 'Schedules of Controlled Substances',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1308.12', '1308.13', '1308.14', '1308.15'],
+  },
+  {
+    part: '1311',
+    name: 'Requirements for Electronic Orders and Prescriptions',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1311.100', '1311.200'],
+  },
+  {
+    part: '1314',
+    name: 'Retail Sale of Scheduled Listed Chemical Products',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1314.05', '1314.20', '1314.25', '1314.30', '1314.35'],
+  },
+  { part: '7', name: 'Enforcement Policy', chapter: 'I', agency: 'FDA', domain: 'federal', only: ['7.3', '7.40', '7.42', '7.49', '7.50'] },
+  { part: '290', name: 'Controlled Drugs', chapter: 'I', agency: 'FDA', domain: 'federal' },
+  {
+    title: 16,
+    part: '1700',
+    name: 'Poison Prevention Packaging',
+    chapter: 'II',
+    agency: 'CPSC',
+    domain: 'federal',
+    only: ['1700.1', '1700.14', '1700.15'],
+  },
+  {
+    title: 40,
+    part: '266',
+    subpart: 'P',
+    name: 'Hazardous Waste Pharmaceuticals',
+    chapter: 'I',
+    agency: 'EPA',
+    domain: 'federal',
+    only: ['266.500', '266.505', '266.506', '266.507'],
+  },
   { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
   {
     part: '207',
@@ -63,6 +122,8 @@ export const rules: readonly Rule[] = [
     domain: 'orderEntry',
     only: ['211.130', '211.137', '211.150', '211.204'],
   },
+  { part: '201', name: 'Labeling', chapter: 'I', agency: 'FDA', domain: 'orderEntry', only: ['201.2', '201.17', '201.18', '201.25'] },
+  { part: '206', name: 'Imprinting of Solid Oral Dosage Form Drug Products for Human Use', chapter: 'I', agency: 'FDA', domain: 'orderEntry' },
 ];
 
 // The label sections a domain is written from, by their LOINC section codes. Patient Safety has none:
@@ -116,6 +177,30 @@ export const pages: readonly Page[] = [
     site: 'CDC',
     domain: 'safety',
   },
+  {
+    url: 'https://www.fda.gov/drugs/drug-safety-and-availability/risk-evaluation-and-mitigation-strategies-rems',
+    name: 'Risk Evaluation and Mitigation Strategies, REMS',
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/whats-rems',
+    name: "What's in a REMS?",
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/frequently-asked-questions-faqs-about-rems',
+    name: 'Frequently Asked Questions about REMS',
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/drug-supply-chain-security-act-dscsa/pharmacists-utilize-dscsa-requirements-protect-your-patients',
+    name: 'Pharmacists: Utilize DSCSA Requirements to Protect Your Patients',
+    site: 'FDA',
+    domain: 'federal',
+  },
 ];
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
@@ -130,10 +215,13 @@ export function earlierUrls(sourceUrl: string): string[] {
   return (labels.find((l) => labelPage(l.setid) === sourceUrl)?.was ?? []).map(labelPage);
 }
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
-export const rulePage = (rule: Pick<Rule, 'part' | 'chapter'>) =>
-  `https://www.ecfr.gov/current/title-21/chapter-${rule.chapter}/part-${rule.part}`;
-export const ruleXml = (date: string, part: string) =>
-  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-21.xml?part=${part}`;
+type Cited = Pick<Rule, 'title' | 'part' | 'subpart'>;
+export const rulePage = (rule: Cited & Pick<Rule, 'chapter'>) =>
+  `https://www.ecfr.gov/current/title-${rule.title ?? 21}/chapter-${rule.chapter}/part-${rule.part}${rule.subpart === undefined ? '' : `/subpart-${rule.subpart}`}`;
+export const ruleXml = (date: string, rule: Cited) =>
+  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-${rule.title ?? 21}.xml?part=${rule.part}${rule.subpart === undefined ? '' : `&subpart=${rule.subpart}`}`;
+export const ruleTitle = (rule: Cited & Pick<Rule, 'name' | 'agency'>) =>
+  `${rule.title ?? 21} CFR Part ${rule.part}${rule.subpart === undefined ? '' : ` Subpart ${rule.subpart}`}, ${rule.name} (${rule.agency})`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
 // Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
@@ -375,11 +463,11 @@ type Doc = { kind: 'rule' | 'page' | 'label'; sourceTitle: string; sourceUrl: st
 // `exact` refuses an answer from any other address: a page that has moved is not the page listed.
 type Get = (url: string, exact?: boolean) => Promise<string>;
 
-async function latestRuleDate(get: Get): Promise<string> {
+async function latestRuleDate(get: Get, title: number): Promise<string> {
   const titles: unknown = JSON.parse(await get(TITLES_URL));
   const list = (titles as { titles?: { number?: number; up_to_date_as_of?: string }[] }).titles ?? [];
-  const date = list.find((t) => t.number === 21)?.up_to_date_as_of;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('eCFR gave no date for title 21');
+  const date = list.find((t) => t.number === title)?.up_to_date_as_of;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`eCFR gave no date for title ${title}`);
   return date;
 }
 
@@ -397,11 +485,11 @@ export function docsFor(domain: BankDomain, sums = false): Doc[] {
     .filter((rule) => rule.domain === domain)
     .map((rule) => ({
       kind: 'rule',
-      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (${rule.agency})`,
+      sourceTitle: ruleTitle(rule),
       sourceUrl: rulePage(rule),
       load: async (get) => {
-        const date = await latestRuleDate(get);
-        const sections = ecfrSections(await get(ruleXml(date, rule.part)));
+        const date = await latestRuleDate(get, rule.title ?? 21);
+        const sections = ecfrSections(await get(ruleXml(date, rule)));
         return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));

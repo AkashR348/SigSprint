@@ -29,29 +29,29 @@ app's key would; CI runs it. It needs only a Postgres server, not Supabase:
 the function's time limit. For each passage:
 
 1. The function fetches a source itself (`sources.ts`): a drug label's XML from DailyMed, cut to the
-   sections its domain is written from; a part of title 21 from the eCFR at the date the eCFR
-   says is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take turns
-   from a random start, so Patient Safety's one rule is not lost among its pages. A long section
-   is cut into stretches of at most 8,000 characters; one is used.
+   sections its domain is written from; a part of the CFR from the eCFR at the date the eCFR says
+   its title is current; or an FDA or CDC page, cut to its article. Rules, pages and labels take
+   turns from a random start, so Patient Safety's one rule is not lost among its pages. A long
+   section is cut into stretches of at most 8,000 characters; one is used.
 2. The writer model is shown only that passage, with its domain and what the PTCB's outline lists
    under it (`domainAsks` in `bank.ts`). It is told what a technician exam asks and what it never
    does: trial figures, NDC numbers, pack sizes, a tablet's look, a prescriber's judgement. It
    returns drafts, each with a quote.
 3. Code drops a draft whose shape is wrong, whose quote is not in the passage word for word, that
    has a catch-all choice ("all of the above", "A and C"), that names a choice by letter or place,
-   that asks for the wrong one ("which is NOT", "all EXCEPT"), whose answer is the longest choice by
-   more than two letters, or that has one choice far longer than another (`check.ts`). For those
-   last two alone, the writer model is first sent the draft's four choices once, with the passage
-   and which is correct, and returns them in the same order with their lengths evened
-   (`rewordChoices`). It is shown the explanation too, and told to keep any words the explanation
-   names a choice by, and never to lengthen a wrong choice with words that do not answer the stem,
-   even if the draft then stays uneven and is dropped; the usefulness check calls a choice like that
-   `poorlyFormed`. The stem, quote, explanation and answer are not its to change, the new choices go
-   through every check in this step and every step below, and a draft that is still uneven, or whose
-   rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A calculation's
-   choices are amounts and are never reworded. The call's answer counts the drafts sent back and
-   those that then passed under `reworded`, and lists the stems kept with reworded choices, so the
-   person who reads the lot reads those first; it is not stored.
+   that asks for the wrong one ("which is NOT", "all EXCEPT"), that names marijuana, whose answer is
+   the longest choice by more than two letters, or that has one choice far longer than another
+   (`check.ts`). For those last two alone, the writer model is first sent the draft's four choices
+   once, with the passage and which is correct, and returns them in the same order with their
+   lengths evened (`rewordChoices`). It is shown the explanation too, and told to keep any words the
+   explanation names a choice by, and never to lengthen a wrong choice with words that do not answer
+   the stem, even if the draft then stays uneven and is dropped; the usefulness check calls a choice
+   like that `poorlyFormed`. The stem, quote, explanation and answer are not its to change, the new
+   choices go through every check in this step and every step below, and a draft that is still
+   uneven, or whose rewording fails or is refused (`rewordFailed`, `rewordRefused`), is dropped. A
+   calculation's choices are amounts and are never reworded. The call's answer counts the drafts
+   sent back and those that then passed under `reworded`, and lists the stems kept with reworded
+   choices, so the person who reads the lot reads those first; it is not stored.
 4. The choices are shuffled. The checker model judges whether the question is worth a technician
    student's time in that domain, without the passage, and names why if not: `trivia`,
    `beyondTechnician`, `offDomain` or `poorlyFormed`. This runs first of the model checks because
@@ -178,9 +178,21 @@ neither; their drug cards still cite the last brand label's page.
 | Domain | Written from |
 | --- | --- |
 | Medications | 22 of the 24 labels the drug cards cite: indications, contraindications, adverse reactions, interactions. |
-| Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR. |
+| Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR whole, and from its other parts only 1300.01 (definitions), 1301.11, 1301.12, 1301.75, 1301.76 and 1301.90 to 1301.93 (registration, storage, theft and loss, staff), 1308.12 to 1308.15 (schedules II to V), 1311.100 and 1311.200 (electronic prescriptions) and 1314.05, 1314.20, 1314.25, 1314.30 and 1314.35 (pseudoephedrine sales). The FDA's part 290 whole and sections 7.3, 7.40, 7.42, 7.49 and 7.50 (recalls). From other agencies, 16 CFR 1700.1, 1700.14 and 1700.15 (child-resistant packaging, CPSC) and 40 CFR 266.500, 266.505, 266.506 and 266.507 (hazardous waste drugs, EPA). The FDA's three pages on REMS and its DSCSA page for pharmacists. |
 | Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides); the FDA's pages on tall man lettering, MedWatch, serious adverse events and medication errors; the CDC's pages on hand hygiene and VAERS. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
-| Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
+| Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns), 201.2, 201.17, 201.18 and 201.25 (the NDC, expiry date and lot number on a label, the bar code), and part 206 whole (imprints). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
+
+Some of these sections are long lists a technician needs little of: the schedules name chemicals no
+pharmacy stocks and give each a DEA code number, 1300.01 defines steroids, and 1700.14 covers
+household products. The writer is told to ask a schedule only for a drug a pharmacy commonly
+dispenses, and never a code number, a section number or anything a pharmacy does not dispense; the
+usefulness check drops the rest as `trivia` or `offDomain`. Two facts are kept out because the rule
+and what students are taught differ. Code drops any draft that names marijuana or cannabis
+(`barred`), whose schedule in 1308 is not the one study books give. The writer is told to ask no
+30-day pseudoephedrine limit: part 1314's is for mail order and mobile vendors, and the monthly
+limit taught for a pharmacy counter is in the statute, which the bank does not read; only reading
+the lot guards that one. The FDA's two recall pages are not read, since they state what 21 CFR 7
+does and a fact from two sources is not compared.
 
 An FDA or CDC page is read as HTML (`webSections`): the one element marked as the main content,
 without scripts, navigation, date boxes, share links, reference lists, footnote marks and text

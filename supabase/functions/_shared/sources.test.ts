@@ -10,6 +10,7 @@ import {
   pages,
   plain,
   rulePage,
+  ruleTitle,
   rules,
   ruleXml,
   splSections,
@@ -42,11 +43,20 @@ const ecfrFor = (part: string) => `<?xml version="1.0"?><DIV5 N="${part}" TYPE="
 <DIV8 N="${part}.16" TYPE="SECTION"><HEAD>§ ${part}.16 [Reserved]</HEAD></DIV8></DIV5>`;
 // An FDA part, with the sections the bank may read and one it may not.
 const fdaPartFor = (part: string, codes: readonly string[]) => `<?xml version="1.0"?><DIV5 N="${part}" TYPE="PART"><HEAD>PART ${part}</HEAD>
-<DIV8 N="${part}.1" TYPE="SECTION"><HEAD>§ ${part}.1 Scope.</HEAD><P>${filler('The plumbing of a manufacturing plant is described here.')}</P></DIV8>
+<DIV8 N="${part}.0" TYPE="SECTION"><HEAD>§ ${part}.0 Scope.</HEAD><P>${filler('The plumbing of a manufacturing plant is described here.')}</P></DIV8>
 ${codes.map((code) => `<DIV8 N="${code}" TYPE="SECTION"><HEAD>§ ${code} Allowed.</HEAD><P>Section ${code} says this. ${filler('The drug product shall bear an expiration date.')}</P></DIV8>`).join('\n')}</DIV5>`;
 const ecfr = ecfrFor('1306');
 
-const titles = JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }, { number: 21, up_to_date_as_of: '2026-11-27' }] });
+const titles = JSON.stringify({
+  titles: [
+    { number: 16, up_to_date_as_of: '2026-11-20' },
+    { number: 20, up_to_date_as_of: '2026-11-01' },
+    { number: 21, up_to_date_as_of: '2026-11-27' },
+    { number: 40, up_to_date_as_of: '2026-11-25' },
+  ],
+});
+const ruleDate = (rule: { title?: number }) => (rule.title === 16 ? '2026-11-20' : rule.title === 40 ? '2026-11-25' : '2026-11-27');
+const safetyPages = pages.filter((p) => p.domain === 'safety');
 
 function serving(pages: Record<string, string>) {
   return jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
@@ -272,31 +282,46 @@ test('every source is a primary site, and every label is a drug card’s own lab
 test('each domain is written from the sources approved for it', () => {
   const kinds = (domain: Parameters<typeof docsFor>[0]) => new Set(docsFor(domain).map((doc) => new URL(doc.sourceUrl).host));
   expect(kinds('medications')).toEqual(new Set(['dailymed.nlm.nih.gov']));
-  expect(kinds('federal')).toEqual(new Set(['www.ecfr.gov']));
+  expect(kinds('federal')).toEqual(new Set(['www.ecfr.gov', 'www.fda.gov']));
   // No label: a label's warnings are adverse effects, which the outline puts under Medications.
   expect(kinds('safety')).toEqual(new Set(['www.ecfr.gov', 'www.fda.gov', 'www.cdc.gov']));
   // A label's dosing text read as fact is a Medications question, so Order Entry reads labels for sums alone.
   expect(kinds('orderEntry')).toEqual(new Set(['www.ecfr.gov']));
-  expect(docsFor('orderEntry').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.domain === 'orderEntry').map((r) => `21 CFR Part ${r.part}, ${r.name} (FDA)`));
+  expect(docsFor('orderEntry').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.domain === 'orderEntry').map(ruleTitle));
   expect(new Set(docsFor('orderEntry', true).map((doc) => new URL(doc.sourceUrl).host))).toEqual(new Set(['dailymed.nlm.nih.gov']));
-  expect(docsFor('federal').map((d) => d.sourceTitle)).toEqual(rules.filter((r) => r.agency === 'DEA').map((r) => `21 CFR Part ${r.part}, ${r.name} (DEA)`));
-  expect(docsFor('safety')).toHaveLength(1 + pages.length);
+  expect(docsFor('federal').map((d) => d.sourceTitle)).toEqual([
+    ...rules.filter((r) => r.domain === 'federal').map(ruleTitle),
+    ...pages.filter((p) => p.domain === 'federal').map((p) => `${p.name} (FDA)`),
+  ]);
+  // Only Federal Requirements reads a rule of another agency, and only Patient Safety a CDC page.
+  expect(rules.filter((r) => r.agency === 'CPSC' || r.agency === 'EPA').map((r) => [r.domain, ruleTitle(r)])).toEqual([
+    ['federal', '16 CFR Part 1700, Poison Prevention Packaging (CPSC)'],
+    ['federal', '40 CFR Part 266 Subpart P, Hazardous Waste Pharmaceuticals (EPA)'],
+  ]);
+  expect(pages.filter((p) => p.site === 'CDC').every((p) => p.domain === 'safety')).toBe(true);
+  expect(docsFor('safety')).toHaveLength(1 + safetyPages.length);
 });
 
 test('a rule’s link names its own chapter, and a part read in part names only its own sections', () => {
   expect(rulePage({ part: '1306', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-21/chapter-II/part-1306');
   expect(rulePage({ part: '207', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-21/chapter-I/part-207');
+  expect(rulePage({ title: 16, part: '1700', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-16/chapter-II/part-1700');
+  expect(rulePage({ title: 40, part: '266', subpart: 'P', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-40/chapter-I/part-266/subpart-P');
+  expect(ruleXml('2026-11-27', { part: '1306' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-27/title-21.xml?part=1306');
+  expect(ruleXml('2026-11-25', { title: 40, part: '266', subpart: 'P' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-25/title-40.xml?part=266&subpart=P');
   for (const rule of rules) {
-    expect(rule.chapter).toBe(rule.agency === 'DEA' ? 'II' : 'I');
+    expect(rule.chapter).toBe(rule.agency === 'DEA' || rule.agency === 'CPSC' ? 'II' : 'I');
+    expect(rule.title).toBe(rule.agency === 'CPSC' ? 16 : rule.agency === 'EPA' ? 40 : undefined);
     for (const code of rule.only ?? []) expect(code.startsWith(`${rule.part}.`)).toBe(true);
   }
-  expect(rules.filter((r) => r.only !== undefined).map((r) => r.part)).toEqual(['207', '210', '211']);
+  // A part read whole is one that is all about what its domain asks.
+  expect(rules.filter((r) => r.only === undefined).map((r) => r.part)).toEqual(['1304', '1305', '1306', '1317', '290', '208', '206']);
 });
 
 test('an FDA part gives only the sections approved, never the rest of the part', async () => {
   const fda = rules.filter((r) => r.domain === 'orderEntry');
-  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r.part), fdaPartFor(r.part, r.only ?? [])])) });
-  // Asked for more than there are, the three rules are all it reads: no label is fetched.
+  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(fda.map((r) => [ruleXml('2026-11-27', r), fdaPartFor(r.part, r.only ?? [`${r.part}.3`])])) });
+  // Asked for more than there are, the rules are all it reads: no label is fetched.
   const { passages, unavailable } = await loadPassages('orderEntry', 2 * fda.length, fetcher, () => 0);
   expect(unavailable).toBe(0);
   for (const call of fetcher.mock.calls) expect(String(call[0])).toContain('www.ecfr.gov');
@@ -304,21 +329,24 @@ test('an FDA part gives only the sections approved, never the rest of the part',
   for (const p of passages) {
     const rule = fda.find((r) => p.sourceUrl === rulePage(r));
     expect(p).toMatchObject({ domain: 'orderEntry', sourceTitle: `21 CFR Part ${rule?.part}, ${rule?.name} (FDA)`, sourceVersion: 'eCFR as of 2026-11-27' });
-    expect(rule?.only?.map((code) => `§ ${code} Allowed.`)).toContain(p.heading);
-    expect(p.text).not.toContain('plumbing');
+    // A part read whole gives any of its sections; one read in part, only those approved.
+    if (rule?.only !== undefined) {
+      expect(rule.only.map((code) => `§ ${code} Allowed.`)).toContain(p.heading);
+      expect(p.text).not.toContain('plumbing');
+    }
   }
   // Whichever stretch is drawn, it is from an approved section.
   for (const spin of [0.5, 0.99]) {
     const again = await loadPassages('orderEntry', 40, fetcher, () => spin);
     expect(again.passages).toHaveLength(fda.length);
-    for (const p of again.passages) expect(p.heading).toMatch(/Allowed\.$/);
+    for (const p of again.passages.filter((q) => !q.sourceUrl.endsWith('part-206'))) expect(p.heading).toMatch(/Allowed\.$/);
   }
 });
 
 test('a batch of one passage starts with any kind of source, not always a rule', async () => {
   const fetcher = serving({
     [TITLES_URL]: titles,
-    [ruleXml('2026-11-27', '208')]: fdaPartFor('208', ['208.20']),
+    [ruleXml('2026-11-27', { part: '208' })]: fdaPartFor('208', ['208.20']),
     ...Object.fromEntries(pages.map((page) => [page.url, page.site === 'FDA' ? tallMan : cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`)])),
   });
   const hostOf = async (spin: number) => new URL((await loadPassages('safety', 1, fetcher, () => spin)).passages[0].sourceUrl).host;
@@ -328,7 +356,7 @@ test('a batch of one passage starts with any kind of source, not always a rule',
 
 test('a Patient Safety passage comes from an approved page, read as the article it is', async () => {
   const fetcher = serving({ [pages[0].url]: tallMan, [pages[4].url]: cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`) });
-  const { passages, unavailable } = await loadPassages('safety', 1 + pages.length, fetcher, () => 0);
+  const { passages, unavailable } = await loadPassages('safety', 1 + safetyPages.length, fetcher, () => 0);
   // The rule and the four pages not served are counted, not replaced.
   expect(unavailable).toBe(5);
   expect(passages.map((p) => [p.sourceTitle, p.sourceUrl, p.sourceVersion, p.heading])).toEqual([
@@ -401,31 +429,41 @@ test('a label that states no version has none, not a made-up one', () => {
   expect(splVersion('<document><versionNumber value="8"/></document>')).toBeNull();
 });
 
-test('a federal passage is its own part\u2019s text, at the date the eCFR says title 21 is current to, asked for once', async () => {
-  const dea = rules.filter((r) => r.domain === 'federal');
-  const fetcher = serving({ [TITLES_URL]: titles, ...Object.fromEntries(dea.map((r) => [ruleXml('2026-11-27', r.part), ecfrFor(r.part)])) });
-  const { passages, unavailable } = await loadPassages('federal', 4, fetcher, () => 0);
+test('a federal passage is its own part\u2019s text, at the date the eCFR gives for that part\u2019s title, asked for once', async () => {
+  const federal = rules.filter((r) => r.domain === 'federal');
+  const federalPages = pages.filter((p) => p.domain === 'federal');
+  const fetcher = serving({
+    [TITLES_URL]: titles,
+    ...Object.fromEntries(federal.map((r) => [ruleXml(ruleDate(r), r), fdaPartFor(r.part, r.only ?? [`${r.part}.12`])])),
+    ...Object.fromEntries(federalPages.map((p) => [p.url, tallMan])),
+  });
+  const { passages, unavailable } = await loadPassages('federal', 100, fetcher, () => 0);
   expect(unavailable).toBe(0);
-  expect(passages.map((p) => p.sourceUrl).sort()).toEqual(dea.map((r) => `https://www.ecfr.gov/current/title-21/chapter-II/part-${r.part}`).sort());
-  for (const p of passages) {
-    const rule = dea.find((r) => p.sourceUrl.endsWith(r.part));
-    expect(p).toMatchObject({
-      domain: 'federal',
-      sourceTitle: `21 CFR Part ${rule?.part}, ${rule?.name} (DEA)`,
-      sourceVersion: 'eCFR as of 2026-11-27',
-      heading: `§ ${rule?.part}.12 Refilling prescriptions; issuance of multiple prescriptions.`,
-    });
+  expect(passages.map((p) => p.sourceUrl).sort()).toEqual([...federal.map((r) => rulePage(r)), ...federalPages.map((p) => p.url)].sort());
+  for (const rule of federal) {
+    const p = passages.find((q) => q.sourceUrl === rulePage(rule));
+    expect(p).toMatchObject({ domain: 'federal', sourceTitle: ruleTitle(rule), sourceVersion: `eCFR as of ${ruleDate(rule)}` });
+    // Only an approved section of a part read in part, never its scope section.
+    if (rule.only !== undefined) expect(rule.only.map((code) => `\u00a7 ${code} Allowed.`)).toContain(p?.heading);
   }
+  // Titles 16 and 40 are read at their own dates, and a subpart is asked for by its letter.
+  expect(rulePage(federal.find((r) => r.title === 40)!)).toBe('https://www.ecfr.gov/current/title-40/chapter-I/part-266/subpart-P');
   const asked = fetcher.mock.calls.map((c) => String(c[0]));
   expect(asked.filter((url) => url === TITLES_URL)).toHaveLength(1);
-  expect(asked.sort()).toEqual([TITLES_URL, ...dea.map((r) => ruleXml('2026-11-27', r.part))].sort());
+  expect(asked.sort()).toEqual([TITLES_URL, ...federal.map((r) => ruleXml(ruleDate(r), r)), ...federalPages.map((p) => p.url)].sort());
+  expect(asked).toContain('https://www.ecfr.gov/api/versioner/v1/full/2026-11-20/title-16.xml?part=1700');
+  expect(asked).toContain('https://www.ecfr.gov/api/versioner/v1/full/2026-11-25/title-40.xml?part=266&subpart=P');
 });
 
 test('a federal passage is not read when the eCFR gives no date for title 21', async () => {
   const fetcher = serving({ [TITLES_URL]: JSON.stringify({ titles: [{ number: 20, up_to_date_as_of: '2026-11-01' }] }) });
-  const { passages, unavailable, failed } = await loadPassages('federal', 2, fetcher, () => 0);
-  expect({ passages, unavailable }).toEqual({ passages: [], unavailable: 2 });
-  expect(failed.map((f) => f.why)).toEqual(['eCFR gave no date for title 21', 'eCFR gave no date for title 21']);
+  const federal = rules.filter((r) => r.domain === 'federal');
+  const { passages, unavailable, failed } = await loadPassages('federal', 100, fetcher, () => 0);
+  expect({ passages, unavailable }).toEqual({ passages: [], unavailable: docsFor('federal').length });
+  // Each rule is refused for its own title's missing date, never read at another title's.
+  expect(failed.filter((f) => f.why.startsWith('eCFR gave no date')).map((f) => f.why).sort()).toEqual(
+    federal.map((r) => `eCFR gave no date for title ${r.title ?? 21}`).sort(),
+  );
 });
 
 test('a source that cannot be read is counted and not replaced', async () => {
