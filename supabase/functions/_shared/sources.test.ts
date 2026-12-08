@@ -52,10 +52,11 @@ const titles = JSON.stringify({
     { number: 16, up_to_date_as_of: '2026-11-20' },
     { number: 20, up_to_date_as_of: '2026-11-01' },
     { number: 21, up_to_date_as_of: '2026-11-27' },
+    { number: 29, up_to_date_as_of: '2026-11-24' },
     { number: 40, up_to_date_as_of: '2026-11-25' },
   ],
 });
-const ruleDate = (rule: { title?: number }) => (rule.title === 16 ? '2026-11-20' : rule.title === 40 ? '2026-11-25' : '2026-11-27');
+const ruleDate = (rule: { title?: number }) => ({ 16: '2026-11-20', 29: '2026-11-24', 40: '2026-11-25' })[rule.title ?? 21] ?? '2026-11-27';
 const safetyPages = pages.filter((p) => p.domain === 'safety');
 
 function serving(pages: Record<string, string>) {
@@ -333,29 +334,64 @@ test('each domain is written from the sources approved for it', () => {
     ...rules.filter((r) => r.domain === 'federal').map(ruleTitle),
     ...pages.filter((p) => p.domain === 'federal').map((p) => `${p.name} (FDA)`),
   ]);
-  // Only Federal Requirements reads a rule of another agency, and only Patient Safety a CDC page.
-  expect(rules.filter((r) => r.agency === 'CPSC' || r.agency === 'EPA').map((r) => [r.domain, ruleTitle(r)])).toEqual([
+  // Only Federal Requirements reads a CPSC or EPA rule; only Patient Safety an OSHA rule or a CDC page.
+  expect(rules.filter((r) => r.agency !== 'FDA' && r.agency !== 'DEA').map((r) => [r.domain, ruleTitle(r)])).toEqual([
     ['federal', '16 CFR Part 1700, Poison Prevention Packaging (CPSC)'],
     ['federal', '40 CFR Part 266 Subpart P, Hazardous Waste Pharmaceuticals (EPA)'],
+    ['safety', '29 CFR 1910.1030, Bloodborne Pathogens (OSHA)'],
   ]);
+  expect(rules.filter((r) => r.agency === 'DEA').every((r) => r.domain === 'federal')).toBe(true);
   expect(pages.filter((p) => p.site === 'CDC').every((p) => p.domain === 'safety')).toBe(true);
-  expect(docsFor('safety')).toHaveLength(1 + safetyPages.length);
+  expect(docsFor('safety').map((d) => d.sourceTitle)).toEqual([
+    '21 CFR Part 208, Medication Guides for Prescription Drug Products (FDA)',
+    '21 CFR Part 201, Labeling (FDA)',
+    '29 CFR 1910.1030, Bloodborne Pathogens (OSHA)',
+    ...safetyPages.map((p) => `${p.name} (${p.site})`),
+  ]);
+  // The pages approved for Patient Safety; one fewer or one more is a change to approve.
+  expect(safetyPages.map((p) => p.url.replace(/^https:\/\/www\.(fda|cdc)\.gov\//, '$1: '))).toEqual([
+    'fda: drugs/medication-errors-related-cder-regulated-drug-products/fda-name-differentiation-project',
+    'fda: safety/medwatch-fda-safety-information-and-adverse-event-reporting-program/reporting-serious-problems-fda',
+    'fda: safety/reporting-serious-problems-fda/what-serious-adverse-event',
+    'fda: drugs/drug-safety-and-availability/medication-errors-related-cder-regulated-drug-products',
+    'cdc: clean-hands/hcp/clinical-safety/index.html',
+    'cdc: vaccine-safety-systems/vaers/index.html',
+    'cdc: injection-safety/hcp/clinical-safety/index.html',
+    'cdc: vaccines/hcp/administration/during.html',
+    'cdc: vaccines/hcp/administration/after.html',
+    'fda: safety/reporting-serious-problems-fda/product-problems',
+    'fda: drugs/drug-recalls/understanding-drug-recalls-what-know-and-what-do',
+    'fda: drugs/understanding-over-counter-medicines/over-counter-drug-facts-label',
+    'cdc: pinkbook/hcp/table-of-contents/chapter-5-vaccine-storage-and-handling.html',
+    'cdc: pinkbook/hcp/table-of-contents/chapter-6-vaccine-administration.html',
+    'cdc: injection-safety/hcp/infection-control/index.html',
+    'cdc: niosh/healthcare/risk-factors/bloodborne-infectious-diseases.html',
+    'cdc: infection-control/hcp/isolation-precautions/appendix-a-table-4.html',
+    'cdc: niosh/healthcare/risk-factors/chemical-hazards.html',
+    'cdc: niosh/healthcare/hazardous-drugs/antineoplastic-agents.html',
+  ]);
 });
 
 test('a rule’s link names its own chapter, and a part read in part names only its own sections', () => {
   expect(rulePage({ part: '1306', chapter: 'II' })).toBe('https://www.ecfr.gov/current/title-21/chapter-II/part-1306');
   expect(rulePage({ part: '207', chapter: 'I' })).toBe('https://www.ecfr.gov/current/title-21/chapter-I/part-207');
-  // Titles 16 and 40 are linked as the eCFR itself addresses them, subchapter and all.
+  // Titles 16, 29 and 40 are linked as the eCFR itself addresses them, subchapter and all.
   const linkOf = (agency: string) => rulePage(rules.find((r) => r.agency === agency)!);
   expect(linkOf('CPSC')).toBe('https://www.ecfr.gov/current/title-16/chapter-II/subchapter-E/part-1700');
   expect(linkOf('EPA')).toBe('https://www.ecfr.gov/current/title-40/chapter-I/subchapter-I/part-266/subpart-P');
+  expect(linkOf('OSHA')).toBe('https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/section-1910.1030');
   expect(rules.filter((r) => r.subchapter !== undefined).map((r) => r.agency)).toEqual(['CPSC', 'EPA']);
+  expect(rules.filter((r) => r.subtitle !== undefined || r.section !== undefined).map((r) => r.agency)).toEqual(['OSHA']);
   expect(ruleXml('2026-11-27', { part: '1306' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-27/title-21.xml?part=1306');
   expect(ruleXml('2026-11-25', { title: 40, part: '266', subpart: 'P' })).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-25/title-40.xml?part=266&subpart=P');
+  // A section asked for alone.
+  expect(ruleXml('2026-11-24', rules.find((r) => r.agency === 'OSHA')!)).toBe('https://www.ecfr.gov/api/versioner/v1/full/2026-11-24/title-29.xml?part=1910&section=1910.1030');
   for (const rule of rules) {
-    expect(rule.chapter).toBe(rule.agency === 'DEA' || rule.agency === 'CPSC' ? 'II' : 'I');
-    expect(rule.title).toBe(rule.agency === 'CPSC' ? 16 : rule.agency === 'EPA' ? 40 : undefined);
-    for (const code of rule.only ?? []) expect(code.startsWith(`${rule.part}.`)).toBe(true);
+    expect(rule.chapter).toBe({ FDA: 'I', DEA: 'II', CPSC: 'II', EPA: 'I', OSHA: 'XVII' }[rule.agency]);
+    expect(rule.title).toBe({ FDA: undefined, DEA: undefined, CPSC: 16, EPA: 40, OSHA: 29 }[rule.agency]);
+    for (const code of [...(rule.only ?? []), ...(rule.section === undefined ? [] : [rule.section])]) expect(code.startsWith(`${rule.part}.`)).toBe(true);
+    // One or the other: a section asked for alone has nothing left to pick from.
+    expect(rule.section !== undefined && rule.only !== undefined).toBe(false);
   }
   // The sections approved of each part read in part; one fewer or one more is a change to approve.
   expect(rules.filter((r) => r.only !== undefined).map((r) => [r.part, r.only])).toEqual([
@@ -367,13 +403,15 @@ test('a rule’s link names its own chapter, and a part read in part names only 
     ['7', ['7.3', '7.40', '7.42', '7.49', '7.50']],
     ['1700', ['1700.1', '1700.14', '1700.15']],
     ['266', ['266.500', '266.505', '266.506', '266.507']],
+    ['201', ['201.66']],
     ['207', ['207.33', '207.35', '207.37']],
     ['210', ['210.3']],
     ['211', ['211.130', '211.137', '211.150', '211.204']],
     ['201', ['201.2', '201.17', '201.18', '201.25']],
   ]);
   // A part read whole is one that is all about what its domain asks.
-  expect(rules.filter((r) => r.only === undefined).map((r) => r.part)).toEqual(['1304', '1305', '1306', '1317', '290', '208', '206']);
+  expect(rules.filter((r) => r.only === undefined && r.section === undefined).map((r) => r.part)).toEqual(['1304', '1305', '1306', '1317', '290', '208', '206']);
+  expect(rules.filter((r) => r.section !== undefined).map((r) => [r.part, r.section])).toEqual([['1910', '1910.1030']]);
 });
 
 test('an FDA part gives only the sections approved, never the rest of the part', async () => {
@@ -414,14 +452,59 @@ test('a batch of one passage starts with any kind of source, not always a rule',
 
 test('a Patient Safety passage comes from an approved page, read as the article it is', async () => {
   const fetcher = serving({ [pages[0].url]: tallMan, [pages[4].url]: cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`) });
-  const { passages, unavailable } = await loadPassages('safety', 1 + safetyPages.length, fetcher, () => 0);
-  // The rule and the four pages not served are counted, not replaced.
-  expect(unavailable).toBe(5);
+  const all = docsFor('safety').length;
+  const { passages, unavailable } = await loadPassages('safety', all, fetcher, () => 0);
+  // The rules and the pages not served are counted, not replaced.
+  expect(unavailable).toBe(all - 2);
   expect(passages.map((p) => [p.sourceTitle, p.sourceUrl, p.sourceVersion, p.heading])).toEqual([
     ['Name Differentiation Project, tall man lettering (FDA)', pages[0].url, 'content current as of 2026-06-12', 'FDA List of Established Drug Names Recommended to Use Tall Man Lettering (TML)'],
     ['Hand Hygiene for Healthcare Workers (CDC)', pages[4].url, 'page dated 2026-12-04', 'Key points'],
   ]);
   expect(fetcher.mock.calls[0][1]).toMatchObject({ headers: { Accept: 'application/xml, application/json, text/html' } });
+});
+
+test('Patient Safety reads one section of each of its two other rules, the OSHA one asked for alone at its own title\u2019s date', async () => {
+  const osha = rules.find((r) => r.agency === 'OSHA')!;
+  // As the eCFR answers for one section: the section is the root, with no part around it.
+  const alone = `<?xml version="1.0" encoding="UTF-8"?>
+<DIV8 N="1910.1030" TYPE="SECTION" hierarchy_metadata="{&quot;path&quot;:&quot;/on/_SUBSTITUTE_DATE_/title-29/section-1910.1030&quot;,&quot;citation&quot;:&quot;29 CFR 1910.1030&quot;}">
+<HEAD>\u00a7 1910.1030 Bloodborne pathogens.</HEAD>
+<P>(a) <I>Scope and Application.</I> This section applies to all occupational exposure to blood. ${filler('Contaminated needles shall not be bent or recapped.')}</P></DIV8>`;
+  const fetcher = serving({
+    [TITLES_URL]: titles,
+    [ruleXml('2026-11-27', { part: '208' })]: fdaPartFor('208', ['208.20']),
+    [ruleXml('2026-11-27', { part: '201' })]: fdaPartFor('201', ['201.2', '201.66']),
+    [ruleXml('2026-11-24', osha)]: alone,
+  });
+  // Drawn first, the three rules are all read.
+  const { passages } = await loadPassages('safety', 3, fetcher, () => 0);
+  expect(passages.map((p) => [p.sourceTitle, p.heading, p.sourceUrl, p.sourceVersion])).toEqual([
+    ['21 CFR Part 208, Medication Guides for Prescription Drug Products (FDA)', '\u00a7 208.0 Scope.', 'https://www.ecfr.gov/current/title-21/chapter-I/part-208', 'eCFR as of 2026-11-27'],
+    ['21 CFR Part 201, Labeling (FDA)', '\u00a7 201.66 Allowed.', 'https://www.ecfr.gov/current/title-21/chapter-I/part-201', 'eCFR as of 2026-11-27'],
+    [
+      '29 CFR 1910.1030, Bloodborne Pathogens (OSHA)',
+      '\u00a7 1910.1030 Bloodborne pathogens.',
+      'https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/section-1910.1030',
+      'eCFR as of 2026-11-24',
+    ],
+  ]);
+  expect(passages[2].text).toContain('shall not be bent or recapped');
+  // The whole of part 1910 is never asked for.
+  const asked = fetcher.mock.calls.map((call) => String(call[0]));
+  expect(asked.filter((url) => url.includes('title-29.xml'))).toEqual(['https://www.ecfr.gov/api/versioner/v1/full/2026-11-24/title-29.xml?part=1910&section=1910.1030']);
+});
+
+test('a page read in part gives only the headings approved', async () => {
+  expect(pages.filter((p) => p.only !== undefined).map((p) => [p.name, p.only])).toEqual([['Chemical Hazards Risk Factors', ['Aerosolized medications', 'Antineoplastic drugs']]]);
+  const page = pages.find((p) => p.only !== undefined)!;
+  const long = cdcPage.replace('reduces the spread of germs', `reduces the spread of germs. ${filler('Clean hands before touching a patient.')}`);
+  const fetcher = serving({ [page.url]: long.replace('>Key points<', '>Antineoplastic drugs<') });
+  const doc = docsFor('safety').find((d) => d.sourceUrl === page.url)!;
+  expect(webSections(long, 'CDC').sections.length).toBeGreaterThan(1);
+  const { sections } = await doc.load(async (url) => (await fetcher(url)).text());
+  expect(sections.map((s) => s.heading)).toEqual(['Antineoplastic drugs']);
+  // With neither heading, the page gives nothing rather than its other sections.
+  expect((await doc.load(async () => long)).sections).toEqual([]);
 });
 
 test('a page that has moved is counted as unavailable, not read from wherever it went', async () => {

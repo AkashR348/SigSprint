@@ -44,6 +44,8 @@ Never ask about:
 - which schedule a drug is in, unless it is a drug a pharmacy commonly dispenses; and nothing at all about marijuana or cannabis;
 - a 30-day or monthly sales limit for pseudoephedrine, ephedrine or phenylpropanolamine: the 30-day figure in the rule is for mail order and mobile vendors, not a pharmacy counter. The daily limit is fair;
 - a chemical, a household product, or anything else a pharmacy does not dispense, and what a manufacturer, distributor or software maker must do;
+- the type size, typeface, spacing or layout a rule sets for a label (what a label must say, and in what order, is fair);
+- how an injection is given: the site, the needle's length or gauge, the angle, or how a patient is held; and nothing about a research laboratory, an operating room or a dental surgery;
 - a drug's brand or generic name, unless the quote itself names both;
 - a detail so narrow that a working technician would never need it.
 

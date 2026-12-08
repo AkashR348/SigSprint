@@ -65,6 +65,8 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.system).toContain('a DEA drug code number');
   expect(sent.system).toContain('nothing at all about marijuana or cannabis');
   expect(sent.system).toContain('a 30-day or monthly sales limit for pseudoephedrine');
+  expect(sent.system).toContain('the type size, typeface, spacing or layout a rule sets for a label');
+  expect(sent.system).toContain('how an injection is given');
   expect(sent.system).toContain('unless the quote itself names both');
   expect(sent.system).toContain('if the answer can be picked without knowing the fact');
   // What the exam asks, and what it never does.

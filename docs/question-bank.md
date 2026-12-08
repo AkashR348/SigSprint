@@ -83,9 +83,10 @@ the function's time limit. For each passage:
 8. What is left is stored as `pending`, with the version of the source that was fetched: a label's
    version and date, the date the eCFR was current to, or the date a page states. The link is to
    the source's current page, so the version says which edition to look for if the page has
-   changed since. A rule's link for titles 16 and 40 names its subchapter, as the eCFR's own
-   address does; title 21's links leave it out and must stay as they are, because step 7 finds a
-   source's questions by that link and a changed link would hide those already stored.
+   changed since. A rule's link for titles 16 and 40 names its subchapter, and the one for title 29
+   its subtitle and section, as the eCFR's own address does; title 21's links leave the subchapter
+   out and must stay as they are, because step 7 finds a source's questions by that link and a
+   changed link would hide those already stored.
 
 "Unclear", a different choice, a "no", a verdict other than useful, a "same", a refusal or a failed
 call each drop the question, under its own name in the batch's `dropped` count. A stem the bank or
@@ -183,7 +184,7 @@ neither; their drug cards still cite the last brand label's page.
 | --- | --- |
 | Medications | 22 of the 24 labels the drug cards cite, and 35 more labels approved for the writer that have no drug card yet (`card: false` in `sources.ts`), each its brand holder's own current label: indications, contraindications, adverse reactions, interactions. |
 | Federal Requirements | The DEA's parts 1304, 1305, 1306 and 1317 of 21 CFR whole, and from its other parts only 1300.01 (definitions), 1301.11, 1301.12, 1301.75, 1301.76 and 1301.90 to 1301.93 (registration, storage, theft and loss, staff), 1308.12 to 1308.15 (schedules II to V), 1311.100 and 1311.200 (electronic prescriptions) and 1314.05, 1314.20, 1314.25, 1314.30 and 1314.35 (pseudoephedrine sales). The FDA's part 290 whole and sections 7.3, 7.40, 7.42, 7.49 and 7.50 (recalls). From other agencies, 16 CFR 1700.1, 1700.14 and 1700.15 (child-resistant packaging, CPSC) and 40 CFR 266.500, 266.505, 266.506 and 266.507 (hazardous waste drugs, EPA). The FDA's three pages on REMS and its DSCSA page for pharmacists. |
-| Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides); the FDA's pages on tall man lettering, MedWatch, serious adverse events and medication errors; the CDC's pages on hand hygiene and VAERS. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
+| Patient Safety | The FDA's part 208 of 21 CFR (Medication Guides) whole and its section 201.66 (the Drug Facts label); from OSHA, 29 CFR 1910.1030 (bloodborne pathogens). The FDA's pages on tall man lettering, MedWatch, serious adverse events, medication errors, product problems, drug recalls and the Drug Facts label. The CDC's pages on hand hygiene, VAERS, safe injection practices, blood glucose monitoring and insulin, giving a vaccine (during and after), the Pink Book's chapters 5 and 6 (vaccine storage and administration) and its table of standard precautions; and from NIOSH, on the CDC's site, bloodborne disease, antineoplastic agents and the two drug sections of its chemical hazards page. No label: a label's warnings are adverse effects, which the outline puts under Medications. |
 | Order Entry | From the FDA's rules only sections 207.33, 207.35 and 207.37 (the NDC), 210.3 (lot and lot number), and 211.130, 211.137, 211.150 and 211.204 (labelling, expiry dating, oldest stock first, returns), 201.2, 201.17, 201.18 and 201.25 (the NDC, expiry date and lot number on a label, the bar code), and part 206 whole (imprints). No label, except for calculation questions: a label's dosing text read as fact gave Medications questions, which the usefulness check then dropped. |
 
 Some of these sections are long lists a technician needs little of: the schedules name chemicals no
@@ -195,8 +196,18 @@ and what students are taught differ. Code drops any draft that names marijuana o
 (`barred`), whose schedule in 1308 is not the one study books give. The writer is told to ask no
 30-day pseudoephedrine limit: part 1314's is for mail order and mobile vendors, and the monthly
 limit taught for a pharmacy counter is in the statute, which the bank does not read; only reading
-the lot guards that one. The FDA's two recall pages are not read, since they state what 21 CFR 7
-does and a fact from two sources is not compared.
+the lot guards that one. Federal Requirements does not read the FDA's recall pages, since they state
+what 21 CFR 7 does. Patient Safety reads one of them, and a question from it is compared only with
+those held from that page and those the app ships, so a repeat of a Federal question on recall
+classes is caught only by the person who reads the lot.
+
+Patient Safety's pages were written for nurses and vaccinators as much as for a pharmacy, and its
+two added rules hold much a technician never needs: 201.66 sets type sizes, and 1910.1030 covers
+research laboratories. The writer is told to ask neither a label's layout nor how an injection is
+given, and nothing about a laboratory or an operating room; the usefulness check drops the rest as
+`trivia` or `offDomain`. Part 1910 is far too large to fetch whole, so its one section is asked for
+alone (`section` in `sources.ts`) and its link is to that section. A page that is mostly about
+something else is read only under the headings listed for it (`only`), as a part is.
 
 An FDA or CDC page is read as HTML (`webSections`): the one element marked as the main content,
 without scripts, navigation, date boxes, share links, reference lists, footnote marks and text
