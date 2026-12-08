@@ -62,6 +62,10 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.system).toContain('exactly one is correct');
   expect(sent.system).toContain('Never name a choice by its letter');
   expect(sent.system).toContain('The stem never hands over its answer');
+  expect(sent.system).toContain('a DEA drug code number');
+  expect(sent.system).toContain('nothing at all about marijuana or cannabis');
+  expect(sent.system).toContain('a 30-day or monthly sales limit for pseudoephedrine');
+  expect(sent.system).toContain('unless the quote itself names both');
   expect(sent.system).toContain('if the answer can be picked without knowing the fact');
   // What the exam asks, and what it never does.
   expect(sent.messages[0].content).toContain('This domain covers: federal rules for storing, handling and disposing');
@@ -126,8 +130,10 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.messages[0].content).not.toContain(passage.text);
   expect(sent.system).toContain('when in doubt, it is not useful');
   expect(sent.system).toContain('summed over the days of a course is trivia');
+  expect(sent.system).toContain("a made-up patient's age and weight do not fit each other");
   expect(sent.system).toContain('a choice carries words that do not answer the stem');
   expect(sent.system).toContain("it uses the answer's own key word");
+  expect(sent.system).toContain('totals something nobody dispenses or takes');
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
@@ -235,6 +241,8 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   expect(sent.system).toContain('ask for a dose, a daily dose or a volume per dose instead');
   expect(sent.system).toContain('never an amount nobody could dispense or take');
   expect(sent.system).toContain('A tablet or capsule is dispensed whole');
+  expect(sent.system).toContain('never the water a dose is mixed in');
+  expect(sent.system).toContain('an age and a weight that fit each other');
   expect(sent.system).toContain('unless the passage itself says the tablet is scored');
   expect(sent.system).toContain('Name a strength only if the passage gives it');
   expect(sent.system).toContain('says nothing about the wrong choices');

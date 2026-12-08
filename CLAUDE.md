@@ -33,9 +33,12 @@ this SDK; read it before touching an Expo or React Native API.
    other import of the SDK outside a test. A failed or refused generation refuses; it never falls
    back to an unchecked question. `model.test.ts` and `generate.test.ts` assert each.
 7. **Every question has one clearly correct answer and a stored source.** A question that cannot be
-   confirmed against a primary source (FDA label, FDA or DEA rule, the PTCB outline), or where two
-   answers could be argued, is dropped. A bank question on Patient Safety may also cite the FDA and
-   CDC pages listed in `supabase/functions/_shared/sources.ts`, and nothing else from those sites.
+   confirmed against a primary source (FDA label; FDA, DEA, CPSC or EPA rule; the PTCB outline), or
+   where two answers could be argued, is dropped. A bank question on Patient Safety may also cite
+   the FDA and CDC pages listed in `supabase/functions/_shared/sources.ts` for it, and one on
+   Federal Requirements the FDA pages listed there for it; the CPSC and EPA rules are for Federal
+   Requirements alone, and nothing else from those sites or agencies is used; `sources.test.ts`
+   pins which domain reads which.
    Third-party practice questions are never copied or reworded.
    A sig code's meaning may instead cite MedlinePlus or the ISMP error-prone abbreviation list, and
    how a dose is written may cite ISMP; those two are used for nothing else. A sum cites the source

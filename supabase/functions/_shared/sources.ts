@@ -1,10 +1,11 @@
 import type { BankDomain, Passage } from './bank.ts';
 import { UNSEEN } from './check.ts';
 
-// Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card.
+// Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card, or to
+// the list approved without one (`card: false`).
 // Glucophage and Flomax are not here: DailyMed serves no XML for the brand's own label of either.
 // `was`: set ids the label was filed under before; the bank still holds questions that cite their pages.
-export const labels: readonly { brand: string; setid: string; was?: readonly string[] }[] = [
+export const labels: readonly { brand: string; setid: string; was?: readonly string[]; card?: false }[] = [
   { brand: 'Zestril', setid: '838c2d78-d2d8-4981-9ec9-e50ef9e1a5d8' },
   { brand: 'Cozaar', setid: '9949448f-c3b9-44ee-94ed-c1aca8c90f39' },
   { brand: 'Norvasc', setid: 'abd6a2ca-40c2-485c-bc53-db1c652505ed' },
@@ -27,24 +28,119 @@ export const labels: readonly { brand: string; setid: string; was?: readonly str
   { brand: 'Singulair', setid: '482dcc92-b47f-4ea6-854a-f5ac2aea7842' },
   { brand: 'Ventolin HFA', setid: 'd92c5d6b-ff10-4087-36a2-1cfc464cb967' },
   { brand: 'Celebrex', setid: '2d6675e4-5859-4be2-8037-a20ce9f707aa' },
+  // Read for questions though the app has no drug card for them yet. Each is its brand holder's own label.
+  { brand: 'Zocor', setid: '8f55d5de-5a4f-4a39-8c84-c53976dd6af9', card: false },
+  { brand: 'Diovan', setid: '5ddba454-f3e6-43c2-a7a6-58365d297213', card: false },
+  { brand: 'Aldactone', setid: '0fed2822-3a03-4b64-9857-c682fcd462bc', card: false },
+  { brand: 'Xarelto', setid: '10db92f9-2300-4a80-836b-673e1ae91610', card: false },
+  { brand: 'Jantoven', setid: '19a69a72-ac5d-45d5-a94d-a5aaecbe4730', card: false },
+  { brand: 'Glucotrol XL', setid: 'eed99b60-d043-4249-9b2a-f05e46fb588d', card: false },
+  { brand: 'Jardiance', setid: 'faf3dd6a-9cd0-39c2-0d2e-232cb3f67565', card: false },
+  { brand: 'Farxiga', setid: '72ad22ae-efe6-4cd6-a302-98aaee423d69', card: false },
+  { brand: 'Ozempic', setid: 'adec4fd2-6858-4c99-91d4-531f5f2a2d79', card: false },
+  { brand: 'Trulicity', setid: '463050bd-2b1c-40f5-b3c3-0a04bb433309', card: false },
+  { brand: 'Humalog', setid: 'c8ecbd7a-0e22-4fc7-a503-faa58c1b6f3f', card: false },
+  { brand: 'Basaglar', setid: '0ad21db3-2b1c-4ed9-a687-bdd6a74d0aae', card: false },
+  { brand: 'Prozac', setid: 'c88f33ed-6dfb-4c5e-bc01-d8e36dd97299', card: false },
+  { brand: 'Celexa', setid: '4259d9b1-de34-43a4-85a8-41dd214e9177', card: false },
+  { brand: 'Effexor XR', setid: 'c848a5d8-ba94-4c84-80e3-0bf35fb8e32e', card: false },
+  { brand: 'Wellbutrin XL', setid: 'a435da9d-f6e8-4ddc-897d-8cd2bf777b21', card: false },
+  { brand: 'Neurontin', setid: '97935fd9-1d4a-43b6-a5d9-de994591187b', card: false },
+  { brand: 'Lyrica', setid: 'd4734e7d-5079-455e-8ff5-8f4539c998a9', card: false },
+  { brand: 'Lamictal', setid: 'd7e3572d-56fe-4727-2bb4-013ccca22678', card: false },
+  { brand: 'Keppra', setid: '3ca9df05-a506-4ec8-a4fe-320f1219ab21', card: false },
+  { brand: 'Topamax', setid: '21628112-0c47-11df-95b3-498d55d89593', card: false },
+  { brand: 'Abilify', setid: 'c040bd1d-45b7-49f2-93ea-aed7220b30ac', card: false },
+  { brand: 'Concerta', setid: '1a88218c-5b18-4220-8f56-526de1a276cd', card: false },
+  { brand: 'Vyvanse', setid: '704e4378-ca83-445c-8b45-3cfa51c1ecad', card: false },
+  { brand: 'Cipro', setid: '888dc7f9-ad9c-4c00-8d50-8ddfd9bd27c0', card: false },
+  { brand: 'Valtrex', setid: 'f8e0d8f8-cb73-4206-a484-88f5c4fbd719', card: false },
+  { brand: 'Advair Diskus', setid: '4eeb5f6a-593f-4a9e-9692-adefa2caf8fc', card: false },
+  { brand: 'Symbicort', setid: 'fafa4cf1-99c2-43d5-73ad-51f256de3be0', card: false },
+  { brand: 'Spiriva HandiHaler', setid: '820839ef-e53d-47e8-a3b9-d911ff92e6a9', card: false },
+  { brand: 'Pepcid', setid: 'a06502d9-7903-4f37-833e-e5763d502def', card: false },
+  { brand: 'Nexium', setid: 'f4853677-1622-4037-688b-fdf533a11d96', card: false },
+  { brand: 'Fosamax', setid: '14e931fd-2c5f-4d90-b7db-5980706f4a56', card: false },
+  { brand: 'Proscar', setid: '6f988153-fc74-4ca4-b29a-111f750c4a4b', card: false },
+  { brand: 'Premarin', setid: '258e1602-a3cf-4ccc-ca80-73dbbfb812ff', card: false },
+  { brand: 'Viagra', setid: '0b0be196-0c62-461c-94f4-9a35339b4501', card: false },
 ];
 
 type Rule = {
+  // The title of the CFR the part is in; 21 where none is given.
+  title?: 16 | 40;
   part: string;
+  // The one subpart read from a part whose other subparts are about something else.
+  subpart?: string;
   name: string;
   chapter: 'I' | 'II';
-  agency: 'FDA' | 'DEA';
+  agency: 'FDA' | 'DEA' | 'CPSC' | 'EPA';
   domain: BankDomain;
   // The only sections read from a part that is mostly about something else.
   only?: readonly string[];
 };
 
-// Title 21: the DEA's rules are chapter II, the FDA's chapter I.
+// Title 21: the DEA's rules are chapter II, the FDA's chapter I. The CPSC's are title 16, chapter II;
+// the EPA's title 40, chapter I.
 export const rules: readonly Rule[] = [
   { part: '1304', name: 'Records and Reports of Registrants', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1305', name: 'Orders for Schedule I and II Controlled Substances', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1306', name: 'Prescriptions', chapter: 'II', agency: 'DEA', domain: 'federal' },
   { part: '1317', name: 'Disposal', chapter: 'II', agency: 'DEA', domain: 'federal' },
+  { part: '1300', name: 'Definitions', chapter: 'II', agency: 'DEA', domain: 'federal', only: ['1300.01'] },
+  {
+    part: '1301',
+    name: 'Registration of Manufacturers, Distributors, and Dispensers of Controlled Substances',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1301.11', '1301.12', '1301.75', '1301.76', '1301.90', '1301.91', '1301.92', '1301.93'],
+  },
+  {
+    part: '1308',
+    name: 'Schedules of Controlled Substances',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1308.12', '1308.13', '1308.14', '1308.15'],
+  },
+  {
+    part: '1311',
+    name: 'Requirements for Electronic Orders and Prescriptions',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1311.100', '1311.200'],
+  },
+  {
+    part: '1314',
+    name: 'Retail Sale of Scheduled Listed Chemical Products',
+    chapter: 'II',
+    agency: 'DEA',
+    domain: 'federal',
+    only: ['1314.05', '1314.20', '1314.25', '1314.30', '1314.35'],
+  },
+  { part: '7', name: 'Enforcement Policy', chapter: 'I', agency: 'FDA', domain: 'federal', only: ['7.3', '7.40', '7.42', '7.49', '7.50'] },
+  { part: '290', name: 'Controlled Drugs', chapter: 'I', agency: 'FDA', domain: 'federal' },
+  {
+    title: 16,
+    part: '1700',
+    name: 'Poison Prevention Packaging',
+    chapter: 'II',
+    agency: 'CPSC',
+    domain: 'federal',
+    only: ['1700.1', '1700.14', '1700.15'],
+  },
+  {
+    title: 40,
+    part: '266',
+    subpart: 'P',
+    name: 'Hazardous Waste Pharmaceuticals',
+    chapter: 'I',
+    agency: 'EPA',
+    domain: 'federal',
+    only: ['266.500', '266.505', '266.506', '266.507'],
+  },
   { part: '208', name: 'Medication Guides for Prescription Drug Products', chapter: 'I', agency: 'FDA', domain: 'safety' },
   {
     part: '207',
@@ -63,6 +159,8 @@ export const rules: readonly Rule[] = [
     domain: 'orderEntry',
     only: ['211.130', '211.137', '211.150', '211.204'],
   },
+  { part: '201', name: 'Labeling', chapter: 'I', agency: 'FDA', domain: 'orderEntry', only: ['201.2', '201.17', '201.18', '201.25'] },
+  { part: '206', name: 'Imprinting of Solid Oral Dosage Form Drug Products for Human Use', chapter: 'I', agency: 'FDA', domain: 'orderEntry' },
 ];
 
 // The label sections a domain is written from, by their LOINC section codes. Patient Safety has none:
@@ -116,6 +214,30 @@ export const pages: readonly Page[] = [
     site: 'CDC',
     domain: 'safety',
   },
+  {
+    url: 'https://www.fda.gov/drugs/drug-safety-and-availability/risk-evaluation-and-mitigation-strategies-rems',
+    name: 'Risk Evaluation and Mitigation Strategies | REMS',
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/whats-rems',
+    name: "What's in a REMS?",
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/risk-evaluation-and-mitigation-strategies-rems/frequently-asked-questions-faqs-about-rems',
+    name: 'Frequently Asked Questions (FAQs) about REMS',
+    site: 'FDA',
+    domain: 'federal',
+  },
+  {
+    url: 'https://www.fda.gov/drugs/drug-supply-chain-security-act-dscsa/pharmacists-utilize-dscsa-requirements-protect-your-patients',
+    name: 'Pharmacists: Utilize DSCSA Requirements to Protect Your Patients',
+    site: 'FDA',
+    domain: 'federal',
+  },
 ];
 
 // Long enough for a rule and its exceptions, short enough to keep a call cheap.
@@ -130,10 +252,13 @@ export function earlierUrls(sourceUrl: string): string[] {
   return (labels.find((l) => labelPage(l.setid) === sourceUrl)?.was ?? []).map(labelPage);
 }
 export const labelXml = (setid: string) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setid}.xml`;
-export const rulePage = (rule: Pick<Rule, 'part' | 'chapter'>) =>
-  `https://www.ecfr.gov/current/title-21/chapter-${rule.chapter}/part-${rule.part}`;
-export const ruleXml = (date: string, part: string) =>
-  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-21.xml?part=${part}`;
+type Cited = Pick<Rule, 'title' | 'part' | 'subpart'>;
+export const rulePage = (rule: Cited & Pick<Rule, 'chapter'>) =>
+  `https://www.ecfr.gov/current/title-${rule.title ?? 21}/chapter-${rule.chapter}/part-${rule.part}${rule.subpart === undefined ? '' : `/subpart-${rule.subpart}`}`;
+export const ruleXml = (date: string, rule: Cited) =>
+  `https://www.ecfr.gov/api/versioner/v1/full/${date}/title-${rule.title ?? 21}.xml?part=${rule.part}${rule.subpart === undefined ? '' : `&subpart=${rule.subpart}`}`;
+export const ruleTitle = (rule: Cited & Pick<Rule, 'name' | 'agency'>) =>
+  `${rule.title ?? 21} CFR Part ${rule.part}${rule.subpart === undefined ? '' : ` Subpart ${rule.subpart}`}, ${rule.name} (${rule.agency})`;
 export const TITLES_URL = 'https://www.ecfr.gov/api/versioner/v1/titles.json';
 
 // Names are case-sensitive (`&Prime;` is not `&prime;`), but pages do write `&NBSP;` and `&AMP;`.
@@ -375,11 +500,11 @@ type Doc = { kind: 'rule' | 'page' | 'label'; sourceTitle: string; sourceUrl: st
 // `exact` refuses an answer from any other address: a page that has moved is not the page listed.
 type Get = (url: string, exact?: boolean) => Promise<string>;
 
-async function latestRuleDate(get: Get): Promise<string> {
+async function latestRuleDate(get: Get, title: number): Promise<string> {
   const titles: unknown = JSON.parse(await get(TITLES_URL));
   const list = (titles as { titles?: { number?: number; up_to_date_as_of?: string }[] }).titles ?? [];
-  const date = list.find((t) => t.number === 21)?.up_to_date_as_of;
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('eCFR gave no date for title 21');
+  const date = list.find((t) => t.number === title)?.up_to_date_as_of;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`eCFR gave no date for title ${title}`);
   return date;
 }
 
@@ -397,11 +522,11 @@ export function docsFor(domain: BankDomain, sums = false): Doc[] {
     .filter((rule) => rule.domain === domain)
     .map((rule) => ({
       kind: 'rule',
-      sourceTitle: `21 CFR Part ${rule.part}, ${rule.name} (${rule.agency})`,
+      sourceTitle: ruleTitle(rule),
       sourceUrl: rulePage(rule),
       load: async (get) => {
-        const date = await latestRuleDate(get);
-        const sections = ecfrSections(await get(ruleXml(date, rule.part)));
+        const date = await latestRuleDate(get, rule.title ?? 21);
+        const sections = ecfrSections(await get(ruleXml(date, rule)));
         return { version: `eCFR as of ${date}`, sections: sections.filter((s) => rule.only?.includes(s.code) ?? true) };
       },
     }));
@@ -458,10 +583,10 @@ export async function loadPassages(
     fetched.set(url, known);
     return known;
   };
-  // Kinds take turns from a random start, so a domain's few rules and pages are not lost among its
-  // many labels, and a batch of one passage is not always a rule.
+  // Rules and pages are one pool, so each is drawn as often as any other and a few pages never
+  // crowd out many rules; labels take turns with that pool from a random start.
   const docs = docsFor(domain, sums);
-  const left = (['rule', 'page', 'label'] as const).map((kind) => docs.filter((doc) => doc.kind === kind)).filter((group) => group.length > 0);
+  const left = [docs.filter((doc) => doc.kind !== 'label'), docs.filter((doc) => doc.kind === 'label')].filter((group) => group.length > 0);
   const chosen: Doc[] = [];
   const start = Math.min(left.length - 1, Math.floor(random() * left.length));
   for (let turn = start; chosen.length < count && left.some((group) => group.length > 0); turn += 1) {
