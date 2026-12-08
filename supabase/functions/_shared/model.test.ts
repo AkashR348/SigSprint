@@ -104,7 +104,7 @@ test('the support check is sent the marked answer, the quote and the explanation
   expect(sent.messages[0].content).toContain(`Explanation: ${draft.explanation}`);
   expect(sent.system).toContain('"must" where the passage says "should"');
   expect(sent.system).toContain('such as a row of a dosing table for the weight or age');
-  expect(sent.system).toContain('no tablet may be split unless the passage says it is scored');
+  expect(sent.system).toContain('No tablet may be split unless the passage says it is scored');
 });
 
 test('a support check that says no, or says neither, is not a yes', async () => {
@@ -156,7 +156,7 @@ test('the same-fact check is sent the new question and each one held, with their
     `New question: ${draft.stem}\nAnswer: No refills\n\nExisting questions:\n1. ${others[0].stem}\n   Answer: It may not be refilled\n2. ${others[1].stem}\n   Answer: Six months`,
   );
   expect(sent.system).toContain('tests the same fact');
-  expect(sent.system).toContain('or held once and took out');
+  expect(sent.system).toContain('or held once in this domain and took out');
 });
 
 test('a same-fact check that says no, or says neither, is read as that', async () => {

@@ -1,5 +1,8 @@
 import type { Draft } from './bank.ts';
-import { amount, checkSum, evaluate, figuresIn, numbersIn, sameNumber, SUM_CONSTANTS } from './sum.ts';
+import { amount, checkSum as checkSumIn, evaluate, figuresIn, numbersIn, sameNumber, SUM_CONSTANTS } from './sum.ts';
+
+// A passage that says nothing of halving a tablet, unless a test gives another.
+const checkSum = (d: Draft, passage = 'Take with or without food.') => checkSumIn(d, passage);
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   stem: 'Amoxicillin is dosed at 20 mg/kg/day in divided doses every 8 hours. How many mg is each dose for a child who weighs 15 kg?',
@@ -188,9 +191,26 @@ test('a count of things that are never divided is a whole number in every choice
     explanation: '12.5 mg from a 25 mg tablet is 0.5 tablet.',
     choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
   });
-  expect(checkSum(halves)).toBeNull();
-  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.3 tablet'] })).toBe('sumChoices');
-  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.25 tablet'] })).toBe('sumChoices');
+  const scored = 'The 25 mg tablets are scored.';
+  expect(checkSum(halves, scored)).toBeNull();
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.3 tablet'] }, scored)).toBe('sumChoices');
+  expect(checkSum({ ...halves, choices: ['0.5 tablet', '2 tablets', '1 tablet', '0.25 tablet'] }, scored)).toBe('sumChoices');
+});
+
+test('part of a tablet is the answer only where the passage says a tablet may be halved', () => {
+  const halves = draft({
+    stem: 'A drug is given as 12.5 mg once daily from 25 mg tablets. How many tablets is each dose?',
+    quote: 'the recommended starting dose is 12.5 mg once daily',
+    sum: '12.5 / 25',
+    explanation: '12.5 mg from a 25 mg tablet is 0.5 tablet.',
+    choices: ['0.5 tablet', '2 tablets', '1 tablet', '1.5 tablets'],
+  });
+  expect(checkSum(halves)).toBe('sumChoices');
+  for (const text of ['The tablets are not scored.', 'Unscored, film-coated tablets.', 'Swallow whole; non-scored.']) expect(checkSum(halves, text)).toBe('sumChoices');
+  for (const text of ['Functionally scored tablets.', 'Give one half of a 25 mg tablet.', 'Tablets may be split into halves.']) expect(checkSum(halves, text)).toBeNull();
+  // A whole answer needs no such words, and a wrong choice of half a tablet is a fair slip.
+  const whole = { ...halves, stem: 'A drug is given as 50 mg once daily from 25 mg tablets. How many tablets is each dose?', sum: '50 / 25', explanation: '50 mg is 2 tablets.', quote: 'the usual dose is 50 mg once daily', choices: ['2 tablets', '0.5 tablet', '1 tablet', '4 tablets'] };
+  expect(checkSum(whole)).toBeNull();
 });
 
 test('an answer the sum does not come to exactly is dropped', () => {
