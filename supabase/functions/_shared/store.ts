@@ -27,6 +27,8 @@ export type Dropped =
   | 'overCap'
   | 'writerRefused'
   | 'writerFailed'
+  | 'rewordRefused'
+  | 'rewordFailed'
   | 'checkerRefused'
   | 'checkerFailed'
   | 'supportRefused'

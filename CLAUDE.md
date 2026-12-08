@@ -89,14 +89,17 @@ this SDK; read it before touching an Expo or React Native API.
     listed FDA or CDC page itself, and the writer sees only that passage, with what the PTCB's
     outline lists under its domain. A draft is stored only if its quote is in the passage word for
     word; it has four distinct choices of like length, none a catch-all, with an answer that is
-    not the longest by more than two letters, and a stem that does not ask for the wrong one; a
-    model call judges it useful to a technician student in its domain; another, not shown the
-    answer, picks the same choice from the passage alone; another finds the quote and explanation
-    borne out; and another finds no question held from the same source that tests the same fact.
+    not the longest by more than two letters, and a stem that does not ask for the wrong one (a
+    draft that fails only on its choices' lengths is sent back once for new choices, which are then
+    checked like any others); a model call judges it useful to a technician student in its domain;
+    another, not shown the answer, picks the same choice from the passage alone; another finds the
+    quote and explanation borne out; and another finds no question held from the same source that
+    tests the same fact.
     A calculation question is written from a label's dosing section with its sum: code works the
     sum, which may use only numbers the stem gives, with a figure stated as the quote states it,
     and must come to the answer exactly, and a model call not shown the choices must come to the
-    same number.
+    same number. Where the label gives the patient its own figure, as a row of a dosing table
+    does, the model checks are told to pass no other answer.
     Every stored question is `pending`; the app's key can read only `published` rows, and no code
     publishes. A batch is always closed with the tokens it spent, even when it fails, and starts
     no new call past its time budget. `check.test.ts`, `generate.test.ts`, `model.test.ts`,

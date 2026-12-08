@@ -44,6 +44,8 @@ export type Deps = {
   store: Store;
   loadPassages(domain: BankDomain, count: number, sums: boolean): Promise<Loaded>;
   write(passage: Passage, count: number, sums: boolean): Promise<ModelResult<Draft[]>>;
+  // The draft's four choices in their order, reworded so their lengths do not point at the answer.
+  reword(passage: Passage, draft: Draft): Promise<ModelResult<string[]>>;
   check(passage: Passage, question: Pick<Draft, 'stem' | 'choices'>): Promise<ModelResult<number | null>>;
   // A calculation worked from the passage and the stem alone, with no choices shown; null when it cannot be.
   solve(passage: Passage, stem: string): Promise<ModelResult<number | null>>;
@@ -55,10 +57,14 @@ export type Deps = {
   now(): Date;
 };
 
+// `kept`: the stems stored with reworded choices, for the person who reads the lot to read first.
+export type Reworded = { tried: number; passed: number; kept: string[] };
+
 export type BatchReport =
-  // `unavailable`: each source that gave no passage, and why. `sums`: the working code checked for each
-  // calculation kept, for the person who reads the lot. Neither is stored.
-  | ({ ran: true; batchId: string; status: 'done' | 'failed'; unavailable: Failed[]; sums?: { stem: string; sum: string }[] } & BatchTotals)
+  // `unavailable`: each source that gave no passage, and why. `reworded`: drafts whose choices were sent back
+  // for their lengths, how many then passed the code checks, and which were kept. `sums`: the working code checked for each
+  // calculation kept, for the person who reads the lot. None is stored.
+  | ({ ran: true; batchId: string; status: 'done' | 'failed'; unavailable: Failed[]; reworded: Reworded; sums?: { stem: string; sum: string }[] } & BatchTotals)
   | { ran: false; why: 'cap'; live: number }
   | { ran: false; why: 'dailyLimit'; today: number }
   | { ran: false; why: 'alreadyRun'; batchId: string };
@@ -88,6 +94,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
   const late = () => deps.now().getTime() >= stopAt;
   const taken = new Set<string>();
   const worked: { stem: string; sum: string }[] = [];
+  const reworded: Reworded = { tried: 0, passed: 0, kept: [] };
   let failed: Failed[] = [];
   // Slots are claimed before the insert is awaited, so questions checked at once cannot pass the cap together.
   let room = deps.cap - live;
@@ -109,9 +116,24 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     return run;
   };
 
-  async function one(passage: Passage, draft: Draft): Promise<void> {
-    if (typeof draft !== 'object' || draft === null) return drop('notAnObject');
-    const fault = checkDraft(draft, passage.text, taken);
+  async function one(passage: Passage, written: Draft): Promise<void> {
+    if (typeof written !== 'object' || written === null) return drop('notAnObject');
+    let draft = written;
+    let fault = checkDraft(draft, passage.text, taken);
+    // Lengths are the one fault a second try mends without touching the fact. Once only, and never a
+    // sum: its choices are amounts. Every check below then reads the reworded choices.
+    if (!sums && (fault === 'longest' || fault === 'uneven')) {
+      // `checkDraft` looks at lengths before the stem: a stem already kept must not pay for new choices.
+      if (taken.has(stemKey(draft.stem))) return drop('duplicate');
+      if (late()) return drop('outOfTime');
+      reworded.tried += 1;
+      const again = spend(await deps.reword(passage, draft));
+      if (!again.ok) return drop(again.reason === 'refused' ? 'rewordRefused' : 'rewordFailed');
+      draft = { ...draft, choices: again.value };
+      fault = checkDraft(draft, passage.text, taken);
+      if (fault === null) reworded.passed += 1;
+    }
+    const mended = draft !== written;
     if (fault !== null) return drop(fault);
     const wrongSum = sums ? checkSum(draft) : null;
     if (wrongSum !== null) return drop(wrongSum);
@@ -165,6 +187,7 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
       taken.add(key);
       if (await deps.store.addQuestion(batchId, passage, question)) {
         totals.kept += 1;
+        if (mended) reworded.kept.push(question.stem);
         if (sums) worked.push({ stem: question.stem, sum: question.sum ?? '' });
         known.push({ stem: question.stem, answer: question.choices[question.answer] });
       } else release('duplicate');
@@ -195,5 +218,5 @@ export async function runBatch(deps: Deps, request: BatchRequest): Promise<Batch
     // Tokens were spent whether or not the batch got to its end, so the record is always closed.
     await deps.store.finishBatch(batchId, status, totals);
   }
-  return { ran: true, batchId, status, ...totals, unavailable: failed, ...(sums ? { sums: worked } : {}) };
+  return { ran: true, batchId, status, ...totals, unavailable: failed, reworded, ...(sums ? { sums: worked } : {}) };
 }
