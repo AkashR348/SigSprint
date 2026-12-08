@@ -268,9 +268,18 @@ test('a long text is cut at sentences and loses nothing', () => {
   expect(parts.join(' ')).toBe(text);
 });
 
-test('every source is a primary site, and every label is a drug card’s own label', () => {
+test('every source is a primary site, and every label is a drug card’s own label or one approved without a card', () => {
   const cardUrls = drugCards.map((c) => c.source.url);
-  for (const label of labels) expect(cardUrls).toContain(labelPage(label.setid));
+  for (const label of labels) expect(cardUrls.includes(labelPage(label.setid))).toBe(label.card !== false);
+  // The labels read with no card are these and no others; a new one is approved first.
+  expect(labels.filter((l) => l.card === false).map((l) => l.brand)).toEqual([
+    'Zocor', 'Diovan', 'Aldactone', 'Xarelto', 'Jantoven', 'Glucotrol XL', 'Jardiance', 'Farxiga', 'Ozempic',
+    'Trulicity', 'Humalog', 'Basaglar', 'Prozac', 'Celexa', 'Effexor XR', 'Wellbutrin XL', 'Neurontin', 'Lyrica',
+    'Lamictal', 'Keppra', 'Topamax', 'Abilify', 'Concerta', 'Vyvanse', 'Cipro', 'Valtrex', 'Advair Diskus',
+    'Symbicort', 'Spiriva HandiHaler', 'Pepcid', 'Nexium', 'Fosamax', 'Proscar', 'Premarin', 'Viagra',
+  ]);
+  expect(new Set(labels.map((l) => l.setid)).size).toBe(labels.length);
+  for (const label of labels) expect(label.setid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   // The writer reads every card's label but the two DailyMed serves no XML for.
   const read = labels.map((l) => l.brand);
   expect(drugCards.map((c) => c.brand).filter((brand) => !read.includes(brand)).sort()).toEqual(['Flomax', 'Glucophage']);

@@ -1,10 +1,11 @@
 import type { BankDomain, Passage } from './bank.ts';
 import { UNSEEN } from './check.ts';
 
-// Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card.
+// Rule 7: every source is a primary one. `sources.test.ts` pins each label to its drug card, or to
+// the list approved without one (`card: false`).
 // Glucophage and Flomax are not here: DailyMed serves no XML for the brand's own label of either.
 // `was`: set ids the label was filed under before; the bank still holds questions that cite their pages.
-export const labels: readonly { brand: string; setid: string; was?: readonly string[] }[] = [
+export const labels: readonly { brand: string; setid: string; was?: readonly string[]; card?: false }[] = [
   { brand: 'Zestril', setid: '838c2d78-d2d8-4981-9ec9-e50ef9e1a5d8' },
   { brand: 'Cozaar', setid: '9949448f-c3b9-44ee-94ed-c1aca8c90f39' },
   { brand: 'Norvasc', setid: 'abd6a2ca-40c2-485c-bc53-db1c652505ed' },
@@ -27,6 +28,42 @@ export const labels: readonly { brand: string; setid: string; was?: readonly str
   { brand: 'Singulair', setid: '482dcc92-b47f-4ea6-854a-f5ac2aea7842' },
   { brand: 'Ventolin HFA', setid: 'd92c5d6b-ff10-4087-36a2-1cfc464cb967' },
   { brand: 'Celebrex', setid: '2d6675e4-5859-4be2-8037-a20ce9f707aa' },
+  // Read for questions though the app has no drug card for them yet. Each is its brand holder's own label.
+  { brand: 'Zocor', setid: '8f55d5de-5a4f-4a39-8c84-c53976dd6af9', card: false },
+  { brand: 'Diovan', setid: '5ddba454-f3e6-43c2-a7a6-58365d297213', card: false },
+  { brand: 'Aldactone', setid: '0fed2822-3a03-4b64-9857-c682fcd462bc', card: false },
+  { brand: 'Xarelto', setid: '10db92f9-2300-4a80-836b-673e1ae91610', card: false },
+  { brand: 'Jantoven', setid: '19a69a72-ac5d-45d5-a94d-a5aaecbe4730', card: false },
+  { brand: 'Glucotrol XL', setid: 'eed99b60-d043-4249-9b2a-f05e46fb588d', card: false },
+  { brand: 'Jardiance', setid: 'faf3dd6a-9cd0-39c2-0d2e-232cb3f67565', card: false },
+  { brand: 'Farxiga', setid: '72ad22ae-efe6-4cd6-a302-98aaee423d69', card: false },
+  { brand: 'Ozempic', setid: 'adec4fd2-6858-4c99-91d4-531f5f2a2d79', card: false },
+  { brand: 'Trulicity', setid: '463050bd-2b1c-40f5-b3c3-0a04bb433309', card: false },
+  { brand: 'Humalog', setid: 'c8ecbd7a-0e22-4fc7-a503-faa58c1b6f3f', card: false },
+  { brand: 'Basaglar', setid: '0ad21db3-2b1c-4ed9-a687-bdd6a74d0aae', card: false },
+  { brand: 'Prozac', setid: 'c88f33ed-6dfb-4c5e-bc01-d8e36dd97299', card: false },
+  { brand: 'Celexa', setid: '4259d9b1-de34-43a4-85a8-41dd214e9177', card: false },
+  { brand: 'Effexor XR', setid: 'c848a5d8-ba94-4c84-80e3-0bf35fb8e32e', card: false },
+  { brand: 'Wellbutrin XL', setid: 'a435da9d-f6e8-4ddc-897d-8cd2bf777b21', card: false },
+  { brand: 'Neurontin', setid: '97935fd9-1d4a-43b6-a5d9-de994591187b', card: false },
+  { brand: 'Lyrica', setid: 'd4734e7d-5079-455e-8ff5-8f4539c998a9', card: false },
+  { brand: 'Lamictal', setid: 'd7e3572d-56fe-4727-2bb4-013ccca22678', card: false },
+  { brand: 'Keppra', setid: '3ca9df05-a506-4ec8-a4fe-320f1219ab21', card: false },
+  { brand: 'Topamax', setid: '21628112-0c47-11df-95b3-498d55d89593', card: false },
+  { brand: 'Abilify', setid: 'c040bd1d-45b7-49f2-93ea-aed7220b30ac', card: false },
+  { brand: 'Concerta', setid: '1a88218c-5b18-4220-8f56-526de1a276cd', card: false },
+  { brand: 'Vyvanse', setid: '704e4378-ca83-445c-8b45-3cfa51c1ecad', card: false },
+  { brand: 'Cipro', setid: '888dc7f9-ad9c-4c00-8d50-8ddfd9bd27c0', card: false },
+  { brand: 'Valtrex', setid: 'f8e0d8f8-cb73-4206-a484-88f5c4fbd719', card: false },
+  { brand: 'Advair Diskus', setid: '4eeb5f6a-593f-4a9e-9692-adefa2caf8fc', card: false },
+  { brand: 'Symbicort', setid: 'fafa4cf1-99c2-43d5-73ad-51f256de3be0', card: false },
+  { brand: 'Spiriva HandiHaler', setid: '820839ef-e53d-47e8-a3b9-d911ff92e6a9', card: false },
+  { brand: 'Pepcid', setid: 'a06502d9-7903-4f37-833e-e5763d502def', card: false },
+  { brand: 'Nexium', setid: 'f4853677-1622-4037-688b-fdf533a11d96', card: false },
+  { brand: 'Fosamax', setid: '14e931fd-2c5f-4d90-b7db-5980706f4a56', card: false },
+  { brand: 'Proscar', setid: '6f988153-fc74-4ca4-b29a-111f750c4a4b', card: false },
+  { brand: 'Premarin', setid: '258e1602-a3cf-4ccc-ca80-73dbbfb812ff', card: false },
+  { brand: 'Viagra', setid: '0b0be196-0c62-461c-94f4-9a35339b4501', card: false },
 ];
 
 type Rule = {
