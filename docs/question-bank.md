@@ -165,7 +165,7 @@ differences:
   reaction in a patient allergic to that same drug (its own label rules it out, so every label says
   it; an allergy to an excipient such as milk proteins, or a cross-allergy, stays fair); no question
   or sum asking on which day a dose changes or a step of a course begins (the count can be read two
-  ways); no sum averaging a weekly or every-other-day dose over the days between, or counting
+  ways); no sum averaging any dose not taken every day over the days between, or counting
   priming sprays. The usefulness check drops what gets through as `poorlyFormed` or `trivia` in the
   same words, and the solver answers that it cannot work a day count it can read two ways.
 

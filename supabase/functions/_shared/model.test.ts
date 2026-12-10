@@ -141,7 +141,7 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.system).toContain('totals something nobody dispenses or takes');
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
-  expect(sent.system).toContain('counts priming or test sprays, or averages a weekly or every-other-day dose');
+  expect(sent.system).toContain('counts priming or test sprays, or averages any dose not taken every day');
   expect(sent.system).toContain("a patient allergic to that same drug, which the drug's own label rules out");
   expect(sent.system).toContain('such as milk proteins, or a cross-allergy to another drug, is not this');
   expect(sent.system).toContain('it asks on which day a dose changes or a step of a course begins');
