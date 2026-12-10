@@ -161,6 +161,13 @@ differences:
   is one stretch of the dosing section, which seldom says whether a tablet is scored or lists every
   strength, so the person who reads the lot checks a split or an odd strength against the label's
   How Supplied section.
+- Some patterns are asked of the writer, never caught by code: no question on a contraindication or
+  reaction in a patient allergic to that same drug (its own label rules it out, so every label says
+  it; an allergy to an excipient such as milk proteins, or a cross-allergy, stays fair); no question
+  or sum asking on which day a dose changes or a step of a course begins (the count can be read two
+  ways); no sum averaging any dose not taken every day over the days between, or counting
+  priming sprays. The usefulness check drops what gets through as `poorlyFormed` or `trivia` in the
+  same words, and the solver answers that it cannot work a day count it can read two ways.
 
 The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
 for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the
@@ -216,6 +223,9 @@ one `section` in `sources.ts`, which is then asked for alone and linked to. Part
 large to fetch whole; 201.66 is read that way so that its questions are held and counted apart from
 Order Entry's, which cite part 201's link. The eCFR settles a title 29 section's address without its
 subpart, and the link is that address; title 21's short link is sent on by the eCFR to the full one.
+Two guidance pages often give one direction in other words, so the same-fact check is told that a
+fact counts once whichever source states it; only the model reads for that, and the person who
+reads the lot catches what it misses.
 A page that is mostly about something else is read only under the headings listed for it (`only`),
 as a part is: the two drug sections of NIOSH's chemical hazards page, and from the vaccine pages the
 sections on preparing, checking, labelling and discarding a dose, on errors and on reactions, not
