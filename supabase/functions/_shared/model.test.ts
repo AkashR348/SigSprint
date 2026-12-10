@@ -68,7 +68,9 @@ test('the writer is sent the passage, the domain and the schema, on the writer m
   expect(sent.system).toContain('the type size, typeface, spacing or layout a rule sets for a label');
   expect(sent.system).toContain('how an injection is given');
   expect(sent.system).toContain('unless the quote itself names both');
-  expect(sent.system).toContain('a patient allergic to the drug itself or to its ingredients');
+  expect(sent.system).toContain("a patient allergic to that same drug, which the drug's own label rules out");
+  expect(sent.system).toContain('or a cross-allergy to another drug, is fair');
+  expect(sent.system).toContain('- on which day a dose changes or a step of a course begins: whether the first day counts');
   expect(sent.system).toContain('if the answer can be picked without knowing the fact');
   // What the exam asks, and what it never does.
   expect(sent.messages[0].content).toContain('This domain covers: federal rules for storing, handling and disposing');
@@ -140,8 +142,9 @@ test('the usefulness check is sent the domain, what it covers, and the question 
   expect(sent.system).toContain("one product's own NDC number");
   expect(sent.system).toContain('What an NDC, a lot number or an expiry date is for, and how one is read, is not trivia.');
   expect(sent.system).toContain('counts priming or test sprays, or averages a weekly or every-other-day dose');
-  expect(sent.system).toContain('a patient allergic to the drug itself or its ingredients');
-  expect(sent.system).toContain('it asks on which day a dose changes');
+  expect(sent.system).toContain("a patient allergic to that same drug, which the drug's own label rules out");
+  expect(sent.system).toContain('such as milk proteins, or a cross-allergy to another drug, is not this');
+  expect(sent.system).toContain('it asks on which day a dose changes or a step of a course begins');
   expect(sent.output_config?.format).toEqual({ type: 'json_schema', schema: expect.objectContaining({ properties: { verdict: { type: 'string', enum: [...usefulVerdicts] } } }) });
 });
 
@@ -170,6 +173,8 @@ test('the same-fact check is sent the new question and each one held, with their
   expect(sent.system).toContain('tests the same fact');
   expect(sent.system).toContain('holds in the same exam domain, from this source or another, held once from this source and took out, or ships in its app under any domain');
   expect(sent.system).toContain('A fact counts once whichever source states it');
+  // Existing questions are sent without their sources, so the prompt never asks to sort by one.
+  expect(sent.system).not.toContain("the new one's source");
 });
 
 test('a same-fact check that says no, or says neither, is read as that', async () => {
@@ -254,7 +259,7 @@ test('the calculation writer is sent the dosing passage and a schema that demand
   expect(sent.system).toContain('Name a strength only if the passage gives it');
   expect(sent.system).toContain('says nothing about the wrong choices');
   expect(sent.system).toContain('counted one way only');
-  expect(sent.system).toContain('Never ask on which day a dose changes');
+  expect(sent.system).toContain('Never ask on which day a dose changes or a step of a course begins');
   expect(sent.system).toContain('Never ask for an average daily dose of a dose not taken every day');
   expect(sent.system).toContain('Never count priming or test sprays');
   // A sum must not come to a figure the label's own table rounds differently.
@@ -280,7 +285,7 @@ test('the solver is sent the passage and the stem, with no choices and no answer
   expect(sent.messages).toEqual([{ role: 'user', content: `Source: ${passage.sourceTitle}\nSection: ${passage.heading}\n\n<passage>\n${passage.text}\n</passage>\n\nQuestion: ${stem}` }]);
   expect(sent.system).toContain('without its answer choices');
   expect(sent.system).toContain('the passage gives its own figure for this patient');
-  expect(sent.system).toContain('on which day a dose changes');
+  expect(sent.system).toContain('such as on which day a dose changes or a step of a course begins');
 });
 
 test('a solver that cannot work it gives no number, and an answer that is not one is unreadable, never a number', async () => {

@@ -162,11 +162,12 @@ differences:
   strength, so the person who reads the lot checks a split or an odd strength against the label's
   How Supplied section.
 - Some patterns are asked of the writer, never caught by code: no question on a contraindication or
-  reaction in a patient allergic to the drug itself or its ingredients (every label says it); no sum
-  asking on which day a dose changes (the count can be read two ways), averaging a weekly or
-  every-other-day dose over the days between, or counting priming sprays. The usefulness check drops
-  what gets through as `poorlyFormed` or `trivia`, and the solver answers that it cannot work a
-  day-count it can read two ways.
+  reaction in a patient allergic to that same drug (its own label rules it out, so every label says
+  it; an allergy to an excipient such as milk proteins, or a cross-allergy, stays fair); no question
+  or sum asking on which day a dose changes or a step of a course begins (the count can be read two
+  ways); no sum averaging a weekly or every-other-day dose over the days between, or counting
+  priming sprays. The usefulness check drops what gets through as `poorlyFormed` or `trivia` in the
+  same words, and the solver answers that it cannot work a day count it can read two ways.
 
 The sum is checked and not stored: the bank holds the question, its explanation and its quote, as
 for any other. The call's answer lists each kept question's stem with its sum under `sums`, so the
